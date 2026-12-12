@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 5 Rhythmic Factory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 9.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .zoom h2 { color: #5fdc7a; text-shadow: 0 0 6px rgba(95, 220, 122, .5); }
+  .side .hist h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .hist h2.p1 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .zoom { display: flex; flex-direction: column; min-height: 0; }
+  .zoom-box { position: relative; aspect-ratio: 1; }
+  #zoom { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .zoom .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 3em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .zoom .cap b { color: var(--text); font-weight: 400; }
+  .zoom .cap .g { color: var(--gold); }
+  .zoom .cap .i { color: var(--ice); }
+  .zoom .cap .x { color: var(--red); }
+  .side ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .22em; }
+  .side li { display: grid; grid-template-columns: 3ch 1fr 5.5ch; gap: .55em; align-items: center; font-variant-numeric: tabular-nums; }
+  .side li .lab { color: var(--muted); }
+  .side li .c { color: var(--muted); text-align: right; }
+  .side li.hot .c, .side li.hot .lab { color: var(--bright); }
+  .track { height: .55em; background: #1d1d38; border-radius: .3em; overflow: hidden; }
+  .track span { display: block; height: 100%; width: 0; border-radius: .3em; transition: width .12s linear; background: var(--c, var(--ice)); box-shadow: 0 0 5px var(--c, var(--ice)); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .zoom { flex: 1; }
+  body.rec .zoom-box { aspect-ratio: auto; flex: 1; min-height: 0; }
+  body.rec .side .note { display: none; }
+  body.rec .side ol { gap: .1em; }
+  body.rec .side ol.many { grid-template-columns: 1fr 1fr; column-gap: 1.2em; }
+  body.rec .zoom { min-height: 52%; }
+  body.rec.tall .zoom, body.rec.wide .zoom { min-height: 0; }
+  body.rec.tall .zoom-box { min-height: 11em; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+    .track span { transition: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 5: Rhythmic Factory. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/5/input" target="_blank" rel="noopener">adventofcode.com/2026/day/5/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day5.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day5.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (the microwave's buttons, e.g. [*9] [7] [0->2] [oct] [bksp])"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Next button press (Part 1) or next number expanded (Part 2)">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="45" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Search phase
+          <select id="recDur">
+            <option value="14">14 s</option>
+            <option value="20" selected>20 s</option>
+            <option value="26">26 s</option>
+            <option value="40">40 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 5: Rhythmic Factory ---</span><span class="credit">solved in Python: breadth-first button mashing</span></h1>
+        <p class="sub">The fancy microwave starts at <code>0</code> and has strange buttons: append, <code>*A</code>, <code>/A</code>, <code>A-&gt;B</code>, <code>oct</code>, <code>bksp</code>.
+          Each square below is one number, a hundred to a block; it lights up when a press first reaches it, coloured by how many presses that took.
+          Part 1 sums the numbers <span class="g">at most three presses</span> away; Part 2 keeps pressing, but the screen <span class="i">holds four digits</span>.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">Microwave</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k">Part 1 sum</div><div class="v" id="sP1">0</div></div>
+        <div class="stat p2"><div class="k">Part 2 sum</div><div class="v" id="sP2">–</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="Grid of numbers, a hundred per block, lit up as button presses first reach them and coloured by the number of presses needed"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel zoom"><h2>📟 Fancy microwave</h2>
+            <div class="zoom-box" id="zoomBox"><canvas id="zoom" aria-label="The microwave's screen and keypad, with the number each button gives"></canvas></div>
+            <div class="cap" id="zoomCap">Press Play to start pressing buttons.</div></div>
+          <div class="panel hist p1" id="histBox"><h2 id="histH">★ New numbers per press count</h2><ol id="histList"></ol>
+            <div class="note" id="histNote"></div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Numbers first reached after (n) presses, summed</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Same, pressing until nothing new appears (four digits max)</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>reachable</code> (three rounds of every button on every number of the previous round) and <code>reachable_all</code> (breadth-first search over 0–9999; a press that would show more than four digits does nothing). Answers are summed with BigInt.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], RED = [255, 77, 77], GREEN = [61, 220, 106], VIOLET = [183, 125, 255];
+  const START = [240, 240, 255];
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const LIMIT = 9999n;
+  const PRESSES1 = 3;
+
+  // ---------------- state ----------------
+  let buttons = [], fns = [];
+  let ev = [], N1 = 0, N = 0;        // part 1: one event per press; part 2: one event per number expanded
+  let total1 = 0n, total2 = 0n;
+  let sum1 = null, sum2 = null;      // running sums of the numbers found after k events
+  let maxD1 = 1, maxD2 = 1, nBlocks1 = 10, offGrid1 = 0;
+  let depthSums1 = [], depthSums2 = [], found2 = 0;
+  let idx = 0;
+  let birth = null;
+  let drawDur = 400;
+  const SHOW_MS = 2600, SWEEP_MS = 1800, FADE_MS = 500;
+
+  // recording pace: the first few steps of each part play slowly, then it speeds up
+  let recFast1 = 0, recFast2 = 0, fastStart = 0, fastPart = 0;
+  const REC_SLOW = 1.6, REC_SLOW_N1 = 6, REC_SLOW_N2 = 4;
+
+  // ---------------- input ----------------
+  const BTN_RE = /^(\d+|\*\d+|\/\d+|\d+->\d+|oct|bksp)$/;
+  function parse(text) {
+    const bs = [...text.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]); // Python: re.findall(r'\[([^\]]+)\]', text)
+    if (!bs.length) throw new Error('No buttons found: expected something like [*9] [7] [0->2] [oct] [bksp].');
+    for (const b of bs) {
+      if (!BTN_RE.test(b)) throw new Error(`[${b}] isn't a button this microwave knows.`);
+      if (/^\/0+$/.test(b)) throw new Error(`[${b}] would divide by zero.`);
+    }
+    return bs;
+  }
+
+  // ---------------- the puzzle (mirrors Python/Day5.py) ----------------
+  function compile(b) {
+    if (b === 'oct') return (v) => BigInt(v.toString(8));
+    if (b === 'bksp') return (v) => { const s = v.toString(); return s.length > 1 ? BigInt(s.slice(0, -1)) : 0n; };
+    if (b[0] === '*') { const a = BigInt(b.slice(1)); return (v) => v * a; }
+    if (b[0] === '/') { const a = BigInt(b.slice(1)); return (v) => v / a; } // non-negative, so truncation = floor
+    if (b.includes('->')) { const [a, c] = b.split('->'); return (v) => BigInt(v.toString().replaceAll(a, c)); }
+    return (v) => (v === 0n ? BigInt(b) : BigInt(v.toString() + b));
+  }
+
+  function solve(bs) {
+    buttons = bs;
+    fns = bs.map(compile);
+    ev = [];
+
+    // Part 1: reachable(buttons, 3): every button on every number of the previous round
+    const seen1 = new Map([[0n, 0]]);
+    let frontier = [0n];
+    for (let d = 0; d < PRESSES1; d++) {
+      const next = [], inNext = new Set();
+      for (const v of frontier) {
+        const g = ev.length;
+        fns.forEach((f, bi) => {
+          const w = f(v);
+          const isNew = !seen1.has(w);
+          if (isNew) seen1.set(w, d + 1);
+          if (!inNext.has(w)) { inNext.add(w); next.push(w); }
+          ev.push({ part: 1, g, v, bi, w, d: d + 1, isNew, wn: w <= LIMIT ? Number(w) : -1, vn: v <= LIMIT ? Number(v) : -1 });
+        });
+      }
+      frontier = next;
+    }
+    N1 = ev.length;
+    total1 = 0n; maxD1 = 1; offGrid1 = 0;
+    depthSums1 = new Array(PRESSES1 + 1).fill(0n);
+    let maxV = 0;
+    for (const [w, d] of seen1) {
+      total1 += w; depthSums1[d] += w; maxD1 = Math.max(maxD1, d);
+      if (w <= LIMIT) maxV = Math.max(maxV, Number(w)); else offGrid1++;
+    }
+    nBlocks1 = Math.max(10, Math.ceil((maxV + 1) / 100));
+
+    // Part 2: reachable_all(buttons): breadth-first over 0..9999
+    const depth2 = new Int16Array(10000).fill(-1);
+    depth2[0] = 0;
+    let fr = [0], d = 0;
+    while (fr.length) {
+      const nx = [];
+      for (const v of fr) {
+        const out = [], st = [], news = [];
+        for (const f of fns) {
+          const w = f(BigInt(v));
+          out.push(w.toString());
+          if (w > LIMIT) { st.push(2); continue; }
+          const wn = Number(w);
+          if (depth2[wn] < 0) { depth2[wn] = d + 1; nx.push(wn); news.push(wn); st.push(1); } else st.push(0);
+        }
+        ev.push({ part: 2, v, d, out, st, news });
+      }
+      fr = nx; d++;
+    }
+    maxD2 = Math.max(1, d - 1);
+    depthSums2 = new Array(maxD2 + 1).fill(0n);
+    total2 = 0n; found2 = 0;
+    for (let v = 0; v < 10000; v++) if (depth2[v] >= 0) { total2 += BigInt(v); depthSums2[depth2[v]] += BigInt(v); found2++; }
+
+    N = ev.length;
+    birth = new Float64Array(N);
+    sum1 = new Float64Array(N1 + 1);
+    for (let k = 0; k < N1; k++) sum1[k + 1] = sum1[k] + (ev[k].isNew ? Number(ev[k].w) : 0);
+    sum2 = new Float64Array(N - N1 + 1);
+    for (let k = N1; k < N; k++) sum2[k - N1 + 1] = sum2[k - N1] + ev[k].news.reduce((s, w) => s + w, 0);
+  }
+
+  function setData(bs, label) {
+    solve(bs);
+    $('#sourceTxt').textContent = `Input: ${label} · ${buttons.length} buttons · ${N1} presses in Part 1 · ${N - N1} numbers to expand in Part 2`;
+    buildLists();
+  }
+
+  // ---------------- canvas layout & layers ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  let W = 0, H = 0, ZW = 0, ZH = 0;
+  let G1 = null, G2 = null;
+  let base1 = null, layer1 = null, base2 = null, layer2 = null, fadeCv = null;
+  let drawn1 = 0, drawn2 = 0;
+  let labelFs = 12, blockFs = 10;
+
+  // Colour of a number first reached after d presses (d = 0 is the starting 0).
+  const STOPS = [GOLD, GREEN, ICE, VIOLET];
+  function depthColor(d, maxD) {
+    if (d <= 0) return START;
+    const t = maxD <= 1 ? 0 : ((d - 1) / (maxD - 1)) * (STOPS.length - 1);
+    const i = Math.min(STOPS.length - 2, Math.floor(t)), f = t - i;
+    return STOPS[i].map((c, k) => Math.round(c + (STOPS[i + 1][k] - c) * f));
+  }
+
+  // Blocks of 10×10 numbers (tens down, units across), arranged to fill the box.
+  function blockGrid(nBlocks, x, y, w, h, GAP = 0.7) {
+    let best = null;
+    for (let bc = 1; bc <= nBlocks; bc++) {
+      const br = Math.ceil(nBlocks / bc);
+      const cell = Math.min(w / (bc * 10 + (bc - 1) * GAP), h / (br * 10 + (br - 1) * GAP));
+      if (!best || cell > best.cell) best = { bc, br, cell };
+    }
+    const { bc, br, cell } = best;
+    const gw = cell * (bc * 10 + (bc - 1) * GAP), gh = cell * (br * 10 + (br - 1) * GAP);
+    return { bc, br, cell, gap: GAP * cell, ox: x + (w - gw) / 2, oy: y + (h - gh) / 2, gw, gh, n: nBlocks * 100 };
+  }
+  function cellAt(G, v) {
+    const b = Math.floor(v / 100), r = Math.floor((v % 100) / 10), c = v % 10;
+    const bx = b % G.bc, by = Math.floor(b / G.bc);
+    return [G.ox + bx * (10 * G.cell + G.gap) + c * G.cell, G.oy + by * (10 * G.cell + G.gap) + r * G.cell];
+  }
+  const onGrid = (G, v) => v >= 0 && v < G.n;
+  const center = (G, v) => { const [x, y] = cellAt(G, v); return [x + G.cell / 2, y + G.cell / 2]; };
+
+  function fillCell(g, G, v, rgb, a = 1) {
+    const [x, y] = cellAt(G, v);
+    const m = G.cell > 3 * dpr ? G.cell * 0.1 : 0;
+    g.fillStyle = rgb ? css(rgb, a) : '#1c1c3a';
+    g.fillRect(x + m, y + m, G.cell - 2 * m, G.cell - 2 * m);
+  }
+
+  function layout() {
+    if (!N) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(cw, 760);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = Math.round(cw * dpr);
+    H = cv.height = Math.round(ch * dpr);
+    const pad = Math.min(W, H) * 0.015;
+    labelFs = Math.max(10 * dpr, Math.min(W, H) * 0.026);
+    const lab = labelFs * 1.6;
+
+    const top1 = lab + labelFs * 1.2;
+    G1 = blockGrid(nBlocks1, pad, pad + top1, W - 2 * pad, H - 2 * pad - top1, 2.2);
+    blockFs = Math.min(labelFs * 0.8, G1.gap * 0.7);
+    G2 = blockGrid(100, pad, pad + lab, W - 2 * pad, H - 2 * pad - lab);
+    base1 = makeLayer(); base2 = makeLayer();
+    const g1 = base1.getContext('2d'), g2 = base2.getContext('2d');
+    for (let v = 0; v < G1.n; v++) fillCell(g1, G1, v, null);
+    for (let v = 0; v < G2.n; v++) fillCell(g2, G2, v, null);
+    // block labels in Part 1, where the blocks are big enough to read them
+    g1.font = font(blockFs);
+    g1.fillStyle = 'rgba(138,138,166,0.7)'; g1.textAlign = 'left'; g1.textBaseline = 'bottom';
+    for (let b = 0; b < nBlocks1; b++) {
+      const [x, y] = cellAt(G1, b * 100);
+      g1.fillText(`${b * 100}–${b * 100 + 99}`, x, y - G1.gap * 0.15);
+    }
+    layer1 = makeLayer(); layer2 = makeLayer();
+    fadeCv = makeLayer();
+    rebuildLayers();
+    layoutZoom();
+  }
+  function makeLayer() { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }
+
+  function layoutZoom() {
+    const zb = $('#zoomBox');
+    const w = zb.clientWidth, h = zb.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    ZW = zc.width = Math.round(w * dpr);
+    ZH = zc.height = Math.round(h * dpr);
+  }
+
+  function catchUpLayers() {
+    if (!layer1) return;
+    const g1 = layer1.getContext('2d'), g2 = layer2.getContext('2d');
+    const up1 = Math.min(idx, N1);
+    for (; drawn1 < up1; drawn1++) {
+      const e = ev[drawn1];
+      if (e.isNew && onGrid(G1, e.wn)) fillCell(g1, G1, e.wn, depthColor(e.d, maxD1));
+    }
+    const up2 = Math.max(N1, idx);
+    for (; drawn2 < up2; drawn2++) {
+      const e = ev[drawn2];
+      for (const w of e.news) fillCell(g2, G2, w, depthColor(e.d + 1, maxD2));
+    }
+  }
+  function rebuildLayers() {
+    if (!layer1) return;
+    for (const [L, G] of [[layer1, G1], [layer2, G2]]) {
+      const g = L.getContext('2d');
+      g.clearRect(0, 0, W, H);
+      fillCell(g, G, 0, START); // 0 is on the screen before any press
+    }
+    drawn1 = 0; drawn2 = N1;
+    catchUpLayers();
+  }
+
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layoutZoom()).observe($('#zoomBox'));
+
+  // ---------------- stepping ----------------
+  function stepOne(now) {
+    birth[idx] = now;
+    idx++;
+    catchUpLayers();
+  }
+  const traceDur = (sp) => (reduceMotion ? 0 : Math.max(120, Math.min(900, 1000 / sp)));
+
+  function reset() {
+    idx = 0;
+    lastKey = '';
+    rebuildLayers();
+  }
+
+  // ---------------- recording pace ----------------
+  function recStart(recDur) {
+    const N2 = N - N1;
+    const slow1 = Math.min(REC_SLOW_N1, N1), slow2 = Math.min(REC_SLOW_N2, N2);
+    const fastTime = Math.max(4, recDur - (slow1 + slow2) / REC_SLOW - 1.5);
+    recFast1 = Math.max(REC_SLOW, (N1 - slow1) / (fastTime * 0.35));
+    recFast2 = Math.max(REC_SLOW, (N2 - slow2) / (fastTime * 0.65));
+    fastStart = 0; fastPart = 0;
+  }
+  function recSpeedAt(now) {
+    const part = idx < N1 ? 1 : 2;
+    const into = part === 1 ? idx : idx - N1;
+    if (into < (part === 1 ? REC_SLOW_N1 : REC_SLOW_N2)) return REC_SLOW;
+    if (fastPart !== part) { fastPart = part; fastStart = now; }
+    const t = Math.min(1, (now - fastStart) / 1500);
+    return REC_SLOW + ((part === 1 ? recFast1 : recFast2) - REC_SLOW) * t * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  let histPart = 0;
+  function buildLists(part = 1) {
+    histPart = part;
+    const maxD = part === 1 ? maxD1 : maxD2;
+    $('#histList').innerHTML = Array.from({ length: maxD + 1 }, (_, d) =>
+      `<li><span class="lab">${d}</span><span class="track"><span style="--c:${css(depthColor(d, maxD))}"></span></span><span class="c">0</span></li>`).join('');
+    $('#histBox').classList.toggle('p1', part === 1);
+    $('#histH').classList.toggle('p1', part === 1);
+    $('#histList').classList.toggle('many', maxD > 5);
+    $('#histH').textContent = `${part === 1 ? '★' : '❄'} New numbers per press count`;
+    $('#histNote').textContent = part === 1
+      ? 'Numbers first reached after 0, 1, 2 or 3 presses; the screen starts at 0.'
+      : 'Numbers first reached after n presses (breadth-first layers); a press that would show five digits does nothing.';
+  }
+
+  const btnTxt = (bi) => `[${buttons[bi]}]`;
+
+  let lastKey = '';
+  function renderDom() {
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const k = idx;
+    const cur = k > 0 ? ev[k - 1] : null;
+    const in2 = k > N1 || (k === N1 && A.phase !== 'stream');
+    if ((in2 ? 2 : 1) !== histPart) buildLists(in2 ? 2 : 1);
+
+    $('#sP1').textContent = k >= N1 ? total1.toString() : `${sum1[k]}`;
+    $('#sP2').textContent = k <= N1 ? '–' : (k >= N ? total2.toString() : `${sum2[k - N1]}`);
+    $('#sBar').style.width = `${N ? (100 * k) / N : 0}%`;
+    if (A.phase !== 'stream' || !cur) {
+      $('#sPhaseK').textContent = 'Microwave';
+      $('#sPhase').innerHTML = k >= N ? 'complete ★' : 'ready';
+    } else if (cur.part === 1) {
+      $('#sPhaseK').textContent = `Part 1 · press (round ${cur.d})`;
+      $('#sPhase').innerHTML = `${k}<small> / ${N1}</small>`;
+    } else {
+      $('#sPhaseK').textContent = `Part 2 · number (layer ${cur.d})`;
+      $('#sPhase').innerHTML = `${k - N1}<small> / ${N - N1}</small>`;
+    }
+
+    // histogram: new numbers per press count
+    const maxD = histPart === 1 ? maxD1 : maxD2;
+    const cnt = new Array(maxD + 1).fill(0);
+    cnt[0] = 1;
+    let hot = -1;
+    if (histPart === 1) {
+      for (let i = 0; i < Math.min(k, N1); i++) if (ev[i].isNew) cnt[ev[i].d]++;
+      if (cur && cur.part === 1 && cur.isNew) hot = cur.d;
+    } else {
+      for (let i = N1; i < k; i++) cnt[ev[i].d + 1] += ev[i].news.length;
+      if (cur && cur.part === 2 && cur.news.length) hot = cur.d + 1;
+    }
+    const mx = Math.max(1, ...cnt);
+    $('#histList').querySelectorAll('li').forEach((li, t) => {
+      li.classList.toggle('hot', A.phase === 'stream' && t === hot);
+      li.querySelector('.track span').style.width = `${(100 * cnt[t]) / mx}%`;
+      li.querySelector('.c').textContent = cnt[t];
+    });
+
+    const cap = $('#zoomCap');
+    if (!cur) cap.textContent = A.phase === 'stream' ? 'Press Play to start pressing buttons.' : '';
+    else if (cur.part === 1) {
+      const found = 1 + ev.slice(0, k).filter((e) => e.isNew).length;
+      cap.innerHTML = `<b>${cur.v}</b> ${btnTxt(cur.bi)} → <b>${cur.w}</b> `
+        + (cur.isNew ? `<span class="g">new ★</span>` : 'already seen')
+        + `<br>round ${cur.d} of ${PRESSES1} · ${found} numbers so far`;
+    } else {
+      const nNew = cur.news.length, nOver = cur.st.filter((s) => s === 2).length;
+      cap.innerHTML = `<span class="i">${cur.v}</span> (${cur.d} press${cur.d === 1 ? '' : 'es'} away), every button:<br>`
+        + `<span class="g">${nNew} new</span> · ${cur.st.length - nNew - nOver} seen · <span class="x">${nOver} over 9999</span>`;
+    }
+  }
+
+  // ---------------- drawing ----------------
+  function font(pxs, weight = 400) { return `${weight} ${Math.round(pxs)}px "Source Code Pro", ui-monospace, monospace`; }
+  function label(g, text, x, y, color = '#8a8aa6') {
+    g.font = font(labelFs);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = color;
+    g.fillText(text, x, y);
+  }
+  function pill(g, text, cx, cy, col) {
+    g.font = font(labelFs * 0.95, 700);
+    const tw = g.measureText(text).width, ph = labelFs * 1.4, pw = tw + labelFs * 0.8;
+    const x = Math.min(W - pw - 2, Math.max(2, cx - pw / 2)), y = Math.max(2, Math.min(H - ph - 2, cy - ph / 2));
+    g.fillStyle = 'rgba(10,10,28,0.9)';
+    g.fillRect(x, y, pw, ph);
+    g.strokeStyle = col; g.lineWidth = Math.max(1, dpr);
+    g.strokeRect(x, y, pw, ph);
+    g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, x + pw / 2, y + ph / 2 + labelFs * 0.05);
+  }
+  function ring(g, G, v, col, glow = true) {
+    const [x, y] = cellAt(G, v);
+    g.save();
+    g.strokeStyle = css(col); g.lineWidth = Math.max(1.5 * dpr, G.cell * 0.16);
+    if (glow) { g.shadowColor = css(col); g.shadowBlur = 8 * dpr; }
+    const o = Math.max(1.5 * dpr, G.cell * 0.18);
+    g.strokeRect(x - o, y - o, G.cell + 2 * o, G.cell + 2 * o);
+    g.restore();
+  }
+  // Quadratic arc from a to b, bulging to the left; drawn up to fraction u, with a dot at the tip.
+  function arc(g, a, b, u, col, width, dot) {
+    const [ax, ay] = a, [bx, by] = b;
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    if (len < 1) {
+      const r = labelFs * 0.9;
+      g.strokeStyle = col; g.lineWidth = width;
+      g.beginPath(); g.arc(ax, ay - r, r, Math.PI / 2, Math.PI / 2 + Math.PI * 2 * u); g.stroke();
+      return;
+    }
+    const cx = (ax + bx) / 2 - dy * 0.25, cy = (ay + by) / 2 + dx * 0.25;
+    const pt = (t) => [(1 - t) * (1 - t) * ax + 2 * (1 - t) * t * cx + t * t * bx, (1 - t) * (1 - t) * ay + 2 * (1 - t) * t * cy + t * t * by];
+    g.strokeStyle = col; g.lineWidth = width;
+    g.beginPath(); g.moveTo(ax, ay);
+    const steps = 24;
+    for (let s = 1; s <= steps; s++) { const t = (s / steps) * u; const [x, y] = pt(t); g.lineTo(x, y); }
+    g.stroke();
+    if (dot && u < 1) {
+      const [x, y] = pt(u);
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(x, y, Math.max(2.5 * dpr, width * 1.6), 0, Math.PI * 2); g.fill();
+    }
+    return pt(0.5);
+  }
+
+  function progress(k, now) {
+    if (A.phase !== 'stream' || drawDur < 1) return 1;
+    return Math.min(1, Math.max(0, (now - birth[k]) / drawDur));
+  }
+
+  function drawP1(g, now) {
+    g.drawImage(base1, 0, 0);
+    g.drawImage(layer1, 0, 0);
+    const done = Math.min(idx, N1);
+    const found = 1 + ev.slice(0, done).filter((e) => e.isNew).length;
+    label(g, `numbers 0 – ${G1.n - 1} · ${found} reached in ≤ ${PRESSES1} presses${offGrid1 ? ` (+${offGrid1} above ${G1.n - 1})` : ''}`, G1.ox, G1.oy - G1.gap * 0.15 - blockFs * 1.25 - labelFs * 0.3);
+    // freshly found numbers flash
+    g.save();
+    for (let i = Math.max(0, done - 30); i < done; i++) {
+      const e = ev[i];
+      if (!e.isNew || !onGrid(G1, e.wn)) continue;
+      const a = 1 - Math.min(1, Math.max(0, (now - birth[i] - drawDur) / 700));
+      if (a > 0) { g.globalAlpha = 0.6 * a; fillCell(g, G1, e.wn, [255, 255, 255]); }
+    }
+    g.restore();
+    const cur = idx > 0 && idx <= N1 ? ev[idx - 1] : null;
+    if (!cur || A.phase !== 'stream') return;
+    // the fan of presses on the current number: earlier ones faint, the newest animated
+    const w0 = Math.max(1.2 * dpr, G1.cell * 0.12);
+    g.save();
+    g.lineCap = 'round';
+    for (let k = cur.g; k < idx; k++) {
+      const e = ev[k];
+      if (!onGrid(G1, e.vn) || !onGrid(G1, e.wn)) continue;
+      const last = k === idx - 1;
+      const u = last ? progress(k, now) : 1;
+      const col = e.isNew ? css(GOLD, last ? 1 : 0.4) : `rgba(200,200,220,${last ? 0.8 : 0.25})`;
+      if (last) { g.shadowColor = e.isNew ? css(GOLD) : 'rgba(255,255,255,.6)'; g.shadowBlur = 8 * dpr; }
+      const mid = arc(g, center(G1, e.vn), center(G1, e.wn), u, col, last ? w0 * 1.4 : w0, last);
+      g.shadowBlur = 0;
+      if (last && mid) pill(g, btnTxt(e.bi), mid[0], mid[1], css(e.isNew ? GOLD : ICE));
+    }
+    g.restore();
+    if (onGrid(G1, cur.vn)) {
+      ring(g, G1, cur.vn, [255, 255, 255]);
+      const [x, y] = cellAt(G1, cur.vn);
+      const below = !onGrid(G1, cur.wn) || cellAt(G1, cur.wn)[1] <= y; // keep it clear of the arc
+      pill(g, `${cur.v}`, x + G1.cell / 2, below ? y + G1.cell + labelFs * 1.3 : y - labelFs * 1.3, '#ffffff');
+    }
+    if (onGrid(G1, cur.wn) && cur.wn !== cur.vn && progress(idx - 1, now) >= 1) {
+      ring(g, G1, cur.wn, cur.isNew ? GOLD : [200, 200, 220]);
+      const [x, y] = cellAt(G1, cur.wn);
+      pill(g, `${cur.w}`, x + G1.cell / 2, y + G1.cell + labelFs * 1.3, css(cur.isNew ? GOLD : [200, 200, 220]));
+    }
+  }
+
+  function drawP2(g, now) {
+    g.drawImage(base2, 0, 0);
+    g.drawImage(layer2, 0, 0);
+    const done = Math.max(0, idx - N1);
+    const ended = A.phase !== 'stream';
+    const found = idx >= N ? found2 : 1 + ev.slice(N1, idx).reduce((s, e) => s + e.news.length, 0);
+    label(g, `screen values 0 – 9999 · ${found} reached${ended ? ' · no new numbers left ★' : ''}`, G2.ox, G2.oy - labelFs * 0.55);
+
+    if (ended) {
+      // a gold sweep down the finished grid
+      const f = reduceMotion ? 1 : Math.min(1, (now - A.showStart) / SWEEP_MS);
+      if (f < 1) {
+        const y = G2.oy + G2.gh * f;
+        g.save();
+        g.fillStyle = css(GOLD, 0.08);
+        g.fillRect(G2.ox, G2.oy, G2.gw, y - G2.oy);
+        g.fillStyle = css(GOLD, 0.85); g.shadowColor = css(GOLD); g.shadowBlur = 12 * dpr;
+        g.fillRect(G2.ox, y - dpr, G2.gw, 2 * dpr);
+        g.restore();
+      }
+      return;
+    }
+    // freshly found numbers flash
+    g.save();
+    for (let i = Math.max(N1, idx - 60); i < idx; i++) {
+      const a = 1 - Math.min(1, Math.max(0, (now - birth[i]) / 600));
+      if (a <= 0) continue;
+      g.globalAlpha = 0.7 * a;
+      for (const w of ev[i].news) fillCell(g, G2, w, [255, 255, 255]);
+    }
+    g.restore();
+    const cur = done > 0 ? ev[idx - 1] : null;
+    if (!cur) return;
+    const u = progress(idx - 1, now);
+    const a = center(G2, cur.v);
+    g.save();
+    g.lineCap = 'round';
+    cur.out.forEach((w, bi) => {
+      if (cur.st[bi] === 2) return;
+      const isNew = cur.st[bi] === 1;
+      arc(g, a, center(G2, Number(w)), u, isNew ? css(GOLD, 0.95) : 'rgba(200,200,220,0.35)', Math.max(1.2 * dpr, G2.cell * (isNew ? 0.25 : 0.15)), false);
+    });
+    g.restore();
+    ring(g, G2, cur.v, [255, 255, 255]);
+    if (u >= 1) for (const w of cur.news) ring(g, G2, w, GOLD, false);
+    if (drawDur >= 250) {
+      const [x, y] = cellAt(G2, cur.v);
+      pill(g, `${cur.v}`, x + G2.cell / 2, y - labelFs * 1.2, '#ffffff');
+    }
+  }
+
+  function drawMap(now) {
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, W, H);
+    const in2 = idx > N1 || (idx === N1 && A.phase !== 'stream');
+    if (!in2) { drawP1(ctx, now); return; }
+    drawP2(ctx, now);
+    const since = idx > N1 ? now - birth[N1] : FADE_MS;
+    if (since < FADE_MS && !reduceMotion) {
+      const fg = fadeCv.getContext('2d');
+      fg.clearRect(0, 0, W, H);
+      fg.drawImage(base1, 0, 0);
+      fg.drawImage(layer1, 0, 0);
+      ctx.globalAlpha = 1 - since / FADE_MS;
+      ctx.drawImage(fadeCv, 0, 0);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // ---------------- the microwave close-up ----------------
+  const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
+  function draw7(g, str, x, y, w, h, col) {
+    const nd = 5;
+    if (str.length > nd) str = '-'.repeat(nd);
+    str = str.padStart(nd, ' ');
+    const dH = h * 0.66, dW = Math.min(dH * 0.55, w / (nd * 1.4)), sp = dW * 0.4;
+    const total = nd * dW + (nd - 1) * sp;
+    let px = x + (w - total) / 2;
+    const py = y + (h - dH) / 2, t = dW * 0.17;
+    for (const ch of str) {
+      const on = SEG[ch] || '';
+      const segs = {
+        a: [px + t * 0.6, py, dW - 1.2 * t, t], g: [px + t * 0.6, py + dH / 2 - t / 2, dW - 1.2 * t, t], d: [px + t * 0.6, py + dH - t, dW - 1.2 * t, t],
+        f: [px, py + t * 0.6, t, dH / 2 - 1.1 * t], b: [px + dW - t, py + t * 0.6, t, dH / 2 - 1.1 * t],
+        e: [px, py + dH / 2 + t * 0.5, t, dH / 2 - 1.1 * t], c: [px + dW - t, py + dH / 2 + t * 0.5, t, dH / 2 - 1.1 * t],
+      };
+      for (const [s, r] of Object.entries(segs)) {
+        if (on.includes(s)) continue;
+        g.fillStyle = css(col, 0.07); g.fillRect(...r);
+      }
+      g.save();
+      g.fillStyle = css(col); g.shadowColor = css(col); g.shadowBlur = 8 * dpr;
+      for (const s of on) g.fillRect(...segs[s]);
+      g.restore();
+      px += dW + sp;
+    }
+  }
+  function rrect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+
+  function drawMicro(now) {
+    if (!ZW || !ZH) return;
+    zx.clearRect(0, 0, ZW, ZH);
+    const cur = idx > 0 ? ev[idx - 1] : null;
+    const S = Math.min(ZW, ZH), pad = S * 0.04;
+    rrect(zx, pad * 0.4, pad * 0.4, ZW - pad * 0.8, ZH - pad * 0.8, S * 0.04);
+    zx.fillStyle = '#15152b'; zx.fill();
+    zx.strokeStyle = '#2c2c58'; zx.lineWidth = Math.max(1, dpr); zx.stroke();
+
+    // screen
+    const dx = pad * 1.4, dy = pad * 1.4, dw = ZW - pad * 2.8, dh = Math.min(ZH * 0.26, dw * 0.34);
+    rrect(zx, dx, dy, dw, dh, S * 0.02);
+    zx.fillStyle = '#04130a'; zx.fill();
+    zx.strokeStyle = '#0f4022'; zx.stroke();
+    let shown = '0', tag = 'READY';
+    const u = cur ? progress(idx - 1, now) : 1;
+    if (cur && cur.part === 1) { shown = (u < 0.5 ? cur.v : cur.w).toString(); tag = `ROUND ${cur.d}/${PRESSES1}`; }
+    else if (cur) { shown = String(cur.v); tag = `LAYER ${cur.d}`; }
+    if (idx >= N && A.phase !== 'stream') tag = 'DONE ★';
+    draw7(zx, shown, dx, dy + dh * 0.08, dw, dh * 0.92, GREEN);
+    zx.font = font(dh * 0.13, 700); zx.fillStyle = css(GREEN, 0.6);
+    zx.textAlign = 'left'; zx.textBaseline = 'top';
+    zx.fillText(tag, dx + dh * 0.1, dy + dh * 0.07);
+
+    // keypad: each button with the number it gives from the current value
+    const n = buttons.length;
+    const cols = n <= 3 ? n : n <= 9 ? 3 : Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+    const ky = dy + dh + pad, kh0 = ZH - ky - pad * 1.4, gap = pad * 0.6;
+    const kw = (dw - (cols - 1) * gap) / cols, kh = Math.min(kw * 0.8, (kh0 - (rows - 1) * gap) / rows);
+    const ky0 = ky + (kh0 - (rows * kh + (rows - 1) * gap)) / 2;
+    const fs = Math.min(kh * 0.3, kw / 6.2);
+    for (let bi = 0; bi < n; bi++) {
+      const x = dx + (bi % cols) * (kw + gap), y = ky0 + Math.floor(bi / cols) * (kh + gap);
+      let res = null, st = -1, pressed = false;
+      if (cur && cur.part === 1 && A.phase === 'stream') {
+        const k = cur.g + bi;
+        if (k < idx) { res = ev[k].w.toString(); st = ev[k].isNew ? 1 : 0; pressed = k === idx - 1; }
+      } else if (cur && cur.part === 2 && A.phase === 'stream') {
+        res = cur.out[bi]; st = cur.st[bi];
+      }
+      rrect(zx, x, y, kw, kh, kh * 0.18);
+      zx.fillStyle = pressed ? '#3a3412' : '#222244'; zx.fill();
+      zx.save();
+      zx.strokeStyle = pressed ? css(GOLD) : '#3a3a6e'; zx.lineWidth = pressed ? Math.max(2 * dpr, kh * 0.05) : Math.max(1, dpr);
+      if (pressed) { zx.shadowColor = css(GOLD); zx.shadowBlur = 10 * dpr; }
+      zx.stroke();
+      zx.restore();
+      zx.textAlign = 'center'; zx.textBaseline = 'middle';
+      zx.font = font(fs, 700); zx.fillStyle = pressed ? css(GOLD) : '#e0e0f0';
+      zx.fillText(btnTxt(bi), x + kw / 2, y + kh * (res === null ? 0.5 : 0.34));
+      if (res !== null) {
+        zx.font = font(fs * 0.9, st === 1 ? 700 : 400);
+        zx.fillStyle = st === 1 ? css(GOLD) : st === 2 ? css(RED) : '#8a8aa6';
+        zx.fillText(st === 2 ? `${res} ✗` : `→${res}`, x + kw / 2, y + kh * 0.7);
+      }
+    }
+  }
+
+  function draw(now) {
+    if (!N || !base1) return;
+    drawMap(now);
+    drawMicro(now);
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    const terms = (sums) => sums.map((s, d) => [s, d]).filter(([s, d]) => d > 0 && s > 0n).map(([s, d]) => `${s}<small>(${d})</small>`);
+    return [
+      { terms: terms(depthSums1), sep: '+', value: total1 },
+      { terms: terms(depthSums2), sep: '+', value: total2 },
+    ];
+  }
+
+  AoC.start({
+    day: 5,
+    parse,
+    load: setData,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    playTick: (sp) => { drawDur = traceDur(sp); },
+    step: (now, sp) => { drawDur = traceDur(sp); stepOne(now); },
+    stepSpeed: 1.2,
+    tail: () => drawDur,
+    skip: () => { while (idx < N) { birth[idx] = -1e9; idx++; } catchUpLayers(); },
+    frame: (now) => { if (N) renderDom(); draw(now); },
+    speed: (v) => { const s = Math.max(1, Math.round(Math.pow(1000, v / 100))); return [s, `${s} step${s === 1 ? '' : 's'} / s`]; },
+    recStart,
+    recSpeed: recSpeedAt,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  Both parts solved. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

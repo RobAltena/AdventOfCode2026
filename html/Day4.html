@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 4 Perilous Pier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub .r { color: #ff4d4d; }
+  .sub .o { color: #ff9a3c; }
+  .sub .y { color: #ffe14d; }
+  .sub .gr { color: #3ddc6a; }
+  .sub .b { color: #4da6ff; }
+  .sub .v { color: #b77dff; }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 9.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .zoom h2 { color: #5fdc7a; text-shadow: 0 0 6px rgba(95, 220, 122, .5); }
+  .side .hist h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .hist h2.p1 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .zoom { display: flex; flex-direction: column; min-height: 0; }
+  .zoom-box { position: relative; aspect-ratio: 1; }
+  #zoom { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .zoom .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 3em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .zoom .cap b { color: var(--text); font-weight: 400; }
+  .zoom .cap .g { color: var(--gold); }
+  .zoom .cap .i { color: var(--ice); }
+  .zoom .cap .x { color: var(--red); }
+  .side ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .22em; }
+  .side li { display: grid; grid-template-columns: 6.5ch 1fr 5.5ch; gap: .55em; align-items: center; font-variant-numeric: tabular-nums; }
+  .side li .lab { color: var(--muted); }
+  .side li .c { color: var(--muted); text-align: right; }
+  .side li.hot .c, .side li.hot .lab { color: var(--bright); }
+  .track { height: .55em; background: #1d1d38; border-radius: .3em; overflow: hidden; }
+  .track span { display: block; height: 100%; width: 0; border-radius: .3em; transition: width .12s linear; background: var(--ice); box-shadow: 0 0 5px rgba(127, 212, 255, .6); }
+  .hist.p1 .track span { background: var(--gold); box-shadow: 0 0 5px rgba(255, 216, 77, .6); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .zoom { flex: 1; }
+  body.rec .zoom-box { aspect-ratio: auto; flex: 1; min-height: 0; }
+  body.rec .side .note { display: none; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+    .track span { transition: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 4: Perilous Pier. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/4/input" target="_blank" rel="noopener">adventofcode.com/2026/day/4/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day4.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day4.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (one barcode of r o y g b v ? per line)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Next barcode (Part 1) or next period (Part 2)">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="45" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Search phase
+          <select id="recDur">
+            <option value="14">14 s</option>
+            <option value="20" selected>20 s</option>
+            <option value="26">26 s</option>
+            <option value="40">40 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 4: Perilous Pier ---</span><span class="credit">solved in Python: shortest repeat that fits</span></h1>
+        <p class="sub">Reprint the damaged barcodes in <span class="r">r</span><span class="o">o</span><span class="y">y</span><span class="gr">g</span><span class="b">b</span><span class="v">v</span> with the fewest printer instructions.
+          The printer repeats its instructions, so try periods p = 1, 2, … until every known colour agrees with the others in its slot <b>i mod p</b>.
+          Part 1 sums that over <span class="g">every barcode</span>; Part 2 joins them into <span class="i">one giant barcode</span>.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">Scanning</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k">Part 1 instructions</div><div class="v" id="sP1">0</div></div>
+        <div class="stat p2"><div class="k">Part 2 instructions</div><div class="v" id="sP2">–</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="Part 1: a yard of shipping containers, one per barcode, each repainted with its reprinted barcode. Part 2: the giant joined barcode and a sieve of every period tried"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel zoom"><h2>🖨 Barcode printer</h2>
+            <div class="zoom-box" id="zoomBox"><canvas id="zoom" aria-label="Close-up of the periods tried for the current barcode, with each clash marked"></canvas></div>
+            <div class="cap" id="zoomCap">Press Play to start printing.</div></div>
+          <div class="panel hist p1" id="histBox"><h2 id="histH">★ Barcodes by instructions</h2><ol id="histList"></ol>
+            <div class="note" id="histNote"></div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Barcodes × instructions each</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Periods tried on the giant barcode</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>fewest_instructions</code>: for p = 1, 2, …, each known colour claims slot i mod p (first one wins, like <code>setdefault</code>) and the scan stops at the first clash; the first p without a clash is the answer. Part 2 runs it on all lines joined.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], RED = [255, 77, 77], ANY = [200, 200, 216];
+  const COL = { r: [255, 77, 77], o: [255, 154, 60], y: [255, 225, 77], g: [61, 220, 106], b: [77, 166, 255], v: [183, 125, 255] };
+  const NAME = { r: 'red', o: 'orange', y: 'yellow', g: 'green', b: 'blue', v: 'violet' };
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const BUCKETS = [[0, 9, '<10'], [10, 99, '<100'], [100, 999, '<1k'], [1000, 9999, '<10k'], [10000, Infinity, '10k+']];
+
+  // ---------------- state ----------------
+  let lines = [], big = '', n2 = 0, ans2 = 0, slots2 = [], maxJ = 1, maxP1 = 1;
+  let ev = [], N1 = 0, N = 0;       // part 1: one event per barcode; part 2: one event per period tried
+  let total1 = 0n, total2 = 0n;
+  let prefix1 = null;               // prefix1[k] = sum of answers of the first k barcodes
+  let idx = 0;
+  let birth = null;
+  let drawDur = 400;
+  const SHOW_MS = 2800, SWEEP_MS = 1900, FADE_MS = 500;
+
+  // recording pace: the first few steps of each part play slowly, then it speeds up
+  let recFast1 = 0, recFast2 = 0, fastStart = 0, fastPart = 0;
+  const REC_SLOW = 1.6, REC_SLOW_N = 4;
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const ls = text.split(/\s+/).filter(Boolean); // Python: read_text().split()
+    if (!ls.length) throw new Error('The input is empty.');
+    for (let r = 0; r < ls.length; r++) {
+      const bad = ls[r].search(/[^roygbv?]/);
+      if (bad >= 0) throw new Error(`"${JSON.stringify(ls[r][bad]).slice(1, -1)}" on line ${r + 1} isn't a colour (r o y g b v) or ?.`);
+    }
+    return ls;
+  }
+  // ---------------- the puzzle (mirrors Python/Day4.py) ----------------
+  // First clash for period p, scanning left to right: [i, j] where i set slot j % p and j disagrees; null if p fits.
+  function clash(b, p) {
+    const slot = new Int32Array(p).fill(-1);
+    for (let j = 0; j < b.length; j++) {
+      const ch = b[j];
+      if (ch === '?') continue;
+      const s = j % p;
+      if (slot[s] < 0) slot[s] = j;
+      else if (b[slot[s]] !== ch) return [slot[s], j];
+    }
+    return null;
+  }
+  // Slot colours (as instructions) from the known colours before `upto`; '' where nothing has claimed the slot.
+  function slotsOf(b, p, upto = b.length) {
+    const sl = new Array(p).fill('');
+    for (let j = 0; j < upto; j++) if (b[j] !== '?' && !sl[j % p]) sl[j % p] = b[j];
+    return sl;
+  }
+
+  function solve(ls) {
+    lines = ls;
+    ev = [];
+    prefix1 = new Float64Array(ls.length + 1);
+    maxP1 = 1;
+    ls.forEach((b, k) => {
+      const trials = [];
+      let ans = 1; // Python returns 1 for an empty barcode; split() never gives one
+      for (let p = 1; p <= b.length; p++) {
+        const c = clash(b, p);
+        if (!c) { ans = p; break; }
+        trials.push({ p, i: c[0], j: c[1] });
+      }
+      ev.push({ part: 1, k, b, trials, ans, slots: slotsOf(b, ans) });
+      prefix1[k + 1] = prefix1[k] + ans;
+      maxP1 = Math.max(maxP1, ans);
+    });
+    N1 = ev.length;
+    total1 = ev.reduce((s, e) => s + BigInt(e.ans), 0n);
+
+    big = ls.join('');
+    n2 = big.length;
+    maxJ = 1;
+    for (let p = 1; p <= n2; p++) {
+      const c = clash(big, p);
+      if (!c) { ans2 = p; ev.push({ part: 2, p, i: -1, j: -1 }); break; }
+      ev.push({ part: 2, p, i: c[0], j: c[1] });
+      maxJ = Math.max(maxJ, c[1]);
+    }
+    slots2 = slotsOf(big, ans2);
+    total2 = BigInt(ans2);
+    N = ev.length;
+    birth = new Float64Array(N);
+  }
+
+  function setData(ls, label) {
+    solve(ls);
+    const unread = [...big].filter((c) => c === '?').length;
+    $('#sourceTxt').textContent = `Input: ${label} · ${N1} barcodes · ${n2} colours joined (${Math.round((100 * unread) / n2)}% unreadable) · ${N - N1} periods to try in Part 2`;
+    buildLists();
+  }
+
+  // ---------------- canvas layout & layers ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  let W = 0, H = 0, ZW = 0, ZH = 0;
+  let yard = null, yardBase = null, yardLayer = null, yardDrawn = 0;
+  let bc = null, sv = null, bcDamaged = null, bcRepaired = null, fadeCv = null;
+  let labelFs = 12;
+
+  // Best grid of `n` cells (width : height = aspect) inside the box.
+  function fitGrid(n, x, y, w, h, aspect) {
+    let best = null;
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols);
+      const cw = Math.min(w / cols, (h * aspect) / rows);
+      if (!best || cw > best.cw) best = { cols, rows, cw };
+      if (w / cols < best.cw) break;
+    }
+    const ch = best.cw / aspect;
+    return { ...best, ch, ox: x + (w - best.cw * best.cols) / 2, oy: y + (h - ch * best.rows) / 2 };
+  }
+  const cellXY = (g, i) => [g.ox + (i % g.cols) * g.cw, g.oy + Math.floor(i / g.cols) * g.ch];
+
+  function layout() {
+    if (!N) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(cw, 760);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = Math.round(cw * dpr);
+    H = cv.height = Math.round(ch * dpr);
+    const pad = Math.min(W, H) * 0.015;
+    labelFs = Math.max(10 * dpr, Math.min(W, H) * 0.026);
+    const lab = labelFs * 1.6;
+
+    // Part 1: the container yard
+    yard = fitGrid(N1, pad, pad + lab, W - 2 * pad, H - 2 * pad - lab, 1.8);
+    yardBase = makeLayer();
+    const g = yardBase.getContext('2d');
+    for (let k = 0; k < N1; k++) drawContainer(g, k, false);
+    yardLayer = makeLayer();
+    yardDrawn = 0;
+
+    // Part 2: the giant barcode on top, the period sieve below
+    const bcH = (H - 2 * pad - 2 * lab) * 0.74;
+    bc = fitGrid(n2, pad, pad + lab, W - 2 * pad, bcH, 1);
+    const svTop = bc.oy + bc.ch * bc.rows + lab;
+    sv = fitGrid(N - N1, pad, svTop, W - 2 * pad, H - pad - svTop, 1);
+    bcDamaged = makeLayer();
+    bcRepaired = makeLayer();
+    const gd = bcDamaged.getContext('2d'), gr = bcRepaired.getContext('2d');
+    for (let i = 0; i < n2; i++) {
+      const [x, y] = cellXY(bc, i);
+      const m = bc.cw > 3 * dpr ? bc.cw * 0.12 : 0;
+      const ch2 = big[i];
+      gd.fillStyle = ch2 === '?' ? '#1b1b36' : css(COL[ch2], 0.85);
+      gd.fillRect(x + m / 2, y + m / 2, bc.cw - m, bc.ch - m);
+      const fill = ch2 === '?' ? (slots2[i % ans2] ? COL[slots2[i % ans2]] : ANY) : COL[ch2];
+      gr.fillStyle = css(fill, ch2 === '?' ? 0.95 : 1);
+      gr.fillRect(x + m / 2, y + m / 2, bc.cw - m, bc.ch - m);
+    }
+    fadeCv = makeLayer();
+    catchUpLayer();
+    layoutZoom();
+  }
+  function makeLayer() { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }
+
+  function layoutZoom() {
+    const zb = $('#zoomBox');
+    const w = zb.clientWidth, h = zb.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    ZW = zc.width = Math.round(w * dpr);
+    ZH = zc.height = Math.round(h * dpr);
+  }
+
+  // A shipping container showing barcode k: damaged (known colours faded, ? missing) or reprinted.
+  function drawContainer(g, k, printed) {
+    const e = ev[k], b = e.b, L = b.length;
+    const [x, y] = cellXY(yard, k);
+    const m = Math.max(0.5, yard.cw * 0.07);
+    const w = yard.cw - 2 * m, h = yard.ch - 2 * m;
+    g.fillStyle = printed ? '#20203e' : '#16162c';
+    g.fillRect(x + m, y + m, w, h);
+    const inX = x + m + w * 0.08, inW = w * 0.84, inY = y + m + h * 0.16, inH = h * 0.68;
+    const sw = inW / L;
+    for (let t = 0; t < L; t++) {
+      let c = null, a = 1;
+      if (printed) c = e.slots[t % e.ans] ? COL[e.slots[t % e.ans]] : ANY;
+      else if (b[t] !== '?') { c = COL[b[t]]; a = 0.32; }
+      if (!c) continue;
+      g.fillStyle = css(c, a);
+      g.fillRect(inX + t * sw, inY, Math.max(0.6, sw - (sw > 3 ? 0.6 : 0)), inH);
+    }
+  }
+
+  function catchUpLayer() {
+    if (!yardLayer) return;
+    const g = yardLayer.getContext('2d');
+    const upto = Math.min(idx, N1);
+    while (yardDrawn < upto) drawContainer(g, yardDrawn++, true);
+  }
+  function rebuildLayer() {
+    if (!yardLayer) return;
+    yardLayer.getContext('2d').clearRect(0, 0, W, H);
+    yardDrawn = 0;
+    catchUpLayer();
+  }
+
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layoutZoom()).observe($('#zoomBox'));
+
+  // ---------------- stepping ----------------
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+  function stepOne(now) {
+    birth[idx] = now;
+    idx++;
+    catchUpLayer();
+  }
+  const traceDur = (sp) => (reduceMotion ? 0 : Math.max(120, Math.min(900, 1000 / sp)));
+
+  function reset() {
+    idx = 0;
+    lastKey = '';
+    rebuildLayer();
+  }
+
+  // ---------------- recording pace ----------------
+  // Each part opens with a few slow steps so viewers can follow the printer, then speeds up.
+  function recStart(recDur) {
+    const N2 = N - N1;
+    const slow1 = Math.min(REC_SLOW_N, N1), slow2 = Math.min(REC_SLOW_N, N2);
+    const fastTime = Math.max(4, recDur - (slow1 + slow2) / REC_SLOW - 1.5);
+    recFast1 = Math.max(REC_SLOW, (N1 - slow1) / (fastTime * 0.45));
+    recFast2 = Math.max(REC_SLOW, (N2 - slow2) / (fastTime * 0.55));
+    fastStart = 0; fastPart = 0;
+  }
+  function recSpeedAt(now) {
+    const part = idx < N1 ? 1 : 2;
+    const into = part === 1 ? idx : idx - N1;
+    if (into < REC_SLOW_N) return REC_SLOW;
+    if (fastPart !== part) { fastPart = part; fastStart = now; }
+    const t = Math.min(1, (now - fastStart) / 1500);
+    return REC_SLOW + ((part === 1 ? recFast1 : recFast2) - REC_SLOW) * t * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  let histPart = 0;
+  function buildLists(part = 1) {
+    histPart = part;
+    const labs = part === 1 ? Array.from({ length: maxP1 }, (_, p) => `p = ${p + 1}`) : BUCKETS.map((b) => b[2]);
+    $('#histList').innerHTML = labs.map((t) =>
+      `<li><span class="lab">${t}</span><span class="track"><span></span></span><span class="c">0</span></li>`).join('');
+    $('#histBox').classList.toggle('p1', part === 1);
+    $('#histH').classList.toggle('p1', part === 1);
+    $('#histH').textContent = part === 1 ? '★ Barcodes by instructions' : '❄ Clashes by position';
+    $('#histNote').textContent = part === 1
+      ? 'How many barcodes need p instructions: the shortest repeat whose known colours never clash.'
+      : 'For each rejected period, how far into the giant barcode the first clash was found.';
+  }
+  const bucketOf = (j) => BUCKETS.findIndex((b) => j >= b[0] && j <= b[1]);
+  const sw = (c) => (c ? `<span style="color:${css(COL[c])}">${c}</span>` : '<span style="color:#c8c8d8">*</span>');
+  const colorText = (s) => [...s].map((c) => (c === '?' ? '<span style="color:#55557a">?</span>' : sw(c))).join('');
+
+  let lastKey = '';
+  function renderDom() {
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const k = idx;
+    const cur = k > 0 ? ev[k - 1] : null;
+    const in2 = k > N1 || (k === N1 && A.phase !== 'stream');
+    if ((in2 ? 2 : 1) !== histPart) buildLists(in2 ? 2 : 1);
+
+    $('#sP1').innerHTML = `${prefix1[Math.min(k, N1)]}`;
+    const tried = Math.max(0, k - N1);
+    $('#sP2').innerHTML = tried === 0 ? '–' : (k >= N ? `${ans2}` : `<small>≥ </small>${tried + 1}`);
+    $('#sBar').style.width = `${N ? (100 * k) / N : 0}%`;
+    if (A.phase !== 'stream' || !cur) {
+      $('#sPhaseK').textContent = 'Printer';
+      $('#sPhase').innerHTML = k >= N ? 'complete ★' : 'ready';
+    } else if (cur.part === 1) {
+      $('#sPhaseK').textContent = 'Part 1 · barcode';
+      $('#sPhase').innerHTML = `${cur.k + 1}<small> / ${N1}</small>`;
+    } else {
+      $('#sPhaseK').textContent = 'Part 2 · period';
+      $('#sPhase').innerHTML = `p = ${cur.p}<small> ${cur.j < 0 ? 'fits ★' : 'clash'}</small>`;
+    }
+
+    // histogram
+    const cnt = new Array(histPart === 1 ? maxP1 : BUCKETS.length).fill(0);
+    let hot = -1;
+    if (histPart === 1) {
+      for (let i = 0; i < Math.min(k, N1); i++) cnt[ev[i].ans - 1]++;
+      if (cur && cur.part === 1) hot = cur.ans - 1;
+    } else {
+      for (let i = N1; i < k; i++) if (ev[i].j >= 0) cnt[bucketOf(ev[i].j)]++;
+      if (cur && cur.part === 2 && cur.j >= 0) hot = bucketOf(cur.j);
+    }
+    const mx = Math.max(1, ...cnt);
+    $('#histList').querySelectorAll('li').forEach((li, t) => {
+      li.classList.toggle('hot', A.phase === 'stream' && t === hot);
+      li.querySelector('.track span').style.width = `${(100 * cnt[t]) / mx}%`;
+      li.querySelector('.c').textContent = cnt[t];
+    });
+
+    const cap = $('#zoomCap');
+    if (!cur) cap.textContent = A.phase === 'stream' ? 'Press Play to start printing.' : '';
+    else if (cur.part === 1) {
+      const t = cur.trials.length;
+      cap.innerHTML = `<span class="g">Barcode #${cur.k + 1}</span> · ${colorText(cur.b)}<br>`
+        + (t ? `<span class="x">p = ${t === 1 ? '1' : `1–${t}`} clash</span> · ` : '')
+        + `p = <b>${cur.ans}</b> fits: print <b>${cur.slots.map(sw).join('')}</b>`;
+    } else if (cur.j >= 0) {
+      const s = cur.j % cur.p;
+      cap.innerHTML = `<span class="i">p = ${cur.p}</span> · slot <b>${s}</b> = position mod ${cur.p}<br>`
+        + `#${cur.i} set it to <b>${NAME[big[cur.i]]}</b>, <span class="x">#${cur.j} needs ${NAME[big[cur.j]]}</span>`;
+    } else {
+      cap.innerHTML = `<span class="g">p = ${cur.p} fits ★</span><br>every slot's known colours agree across all ${n2} positions`;
+    }
+  }
+
+  // ---------------- drawing ----------------
+  function font(pxs, weight = 400) { return `${weight} ${Math.round(pxs)}px "Source Code Pro", ui-monospace, monospace`; }
+  function label(g, text, x, y, color = '#8a8aa6') {
+    g.font = font(labelFs);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = color;
+    g.fillText(text, x, y);
+  }
+
+  function drawYard(g, now) {
+    g.drawImage(yardBase, 0, 0);
+    g.drawImage(yardLayer, 0, 0);
+    const done = Math.min(idx, N1);
+    label(g, `container yard · ${done} / ${N1} barcodes reprinted`, yard.ox, yard.oy - labelFs * 0.55);
+    // freshly printed containers flash, the newest gets a white frame
+    g.save();
+    for (let i = Math.max(0, done - 40); i < done; i++) {
+      const age = now - birth[i];
+      const a = 1 - Math.min(1, Math.max(0, age / 700));
+      const newest = i === idx - 1 && A.phase === 'stream';
+      if (a <= 0 && !newest) continue;
+      const [x, y] = cellXY(yard, i);
+      if (a > 0) {
+        g.globalAlpha = 0.55 * a;
+        g.fillStyle = '#ffffff';
+        g.fillRect(x, y, yard.cw, yard.ch);
+      }
+      if (newest) {
+        g.globalAlpha = 1;
+        g.strokeStyle = '#ffffff';
+        g.shadowColor = css(GOLD); g.shadowBlur = 8 * dpr;
+        g.lineWidth = Math.max(1.5 * dpr, yard.ch * 0.14);
+        g.strokeRect(x, y, yard.cw, yard.ch);
+        g.shadowBlur = 0;
+      }
+    }
+    g.restore();
+  }
+
+  function drawGiant(g, now) {
+    g.drawImage(bcDamaged, 0, 0);
+    const ended = A.phase !== 'stream';
+    if (ended) {
+      const f = reduceMotion ? 1 : Math.min(1, Math.max(0, (now - A.showStart) / SWEEP_MS));
+      const upto = Math.round(n2 * ease(f));
+      const fullRows = Math.floor(upto / bc.cols), rem = upto % bc.cols;
+      g.save();
+      g.beginPath();
+      g.rect(bc.ox, bc.oy, bc.cw * bc.cols, bc.ch * fullRows);
+      if (rem) g.rect(bc.ox, bc.oy + bc.ch * fullRows, bc.cw * rem, bc.ch);
+      g.clip();
+      g.drawImage(bcRepaired, 0, 0);
+      g.restore();
+      if (f < 1 && upto < n2) {
+        const [x, y] = cellXY(bc, upto);
+        g.save();
+        g.fillStyle = '#ffffff'; g.shadowColor = css(GOLD); g.shadowBlur = 10 * dpr;
+        g.fillRect(x, y - bc.ch * 0.5, bc.cw * 1.5, bc.ch * 2);
+        g.restore();
+      }
+    }
+    const tried = Math.max(0, idx - N1);
+    label(g, ended ? `giant barcode · ${n2} colours, reprinted with p = ${ans2}` : `giant barcode · ${n2} colours`, bc.ox, bc.oy - labelFs * 0.55);
+    label(g, `period sieve · p = 1 … ${tried || '–'} tried${idx >= N ? ` · ${ans2} fits` : ''}`, sv.ox, sv.oy - labelFs * 0.55);
+
+    // the current clash: walk slot s from its first position, up to the clashing one
+    const cur = idx > N1 ? ev[idx - 1] : null;
+    if (cur && cur.j >= 0 && A.phase === 'stream') {
+      const s = cur.j % cur.p, rr = Math.max(5 * dpr, bc.cw * 1.8);
+      g.save();
+      g.fillStyle = 'rgba(255,255,255,0.75)';
+      let steps = 0;
+      for (let q = s; q <= cur.j && steps < 4000; q += cur.p, steps++) {
+        const [x, y] = cellXY(bc, q);
+        g.fillRect(x + bc.cw * 0.3, y + bc.ch * 0.3, bc.cw * 0.4, bc.ch * 0.4);
+      }
+      const [ix, iy] = cellXY(bc, cur.i), [jx, jy] = cellXY(bc, cur.j);
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = Math.max(1, dpr);
+      g.setLineDash([4 * dpr, 3 * dpr]);
+      g.beginPath(); g.moveTo(ix + bc.cw / 2, iy + bc.ch / 2); g.lineTo(jx + bc.cw / 2, jy + bc.ch / 2); g.stroke();
+      g.setLineDash([]);
+      g.lineWidth = Math.max(2 * dpr, bc.cw * 0.45);
+      for (const [x, y, col] of [[ix, iy, GOLD], [jx, jy, RED]]) {
+        g.strokeStyle = css(col);
+        g.shadowColor = css(col); g.shadowBlur = 12 * dpr;
+        g.beginPath(); g.arc(x + bc.cw / 2, y + bc.ch / 2, rr, 0, Math.PI * 2); g.stroke();
+      }
+      g.restore();
+    }
+
+    // sieve: rejected periods in red (brighter = clash found later), the answer in gold
+    const pulse = ended && !reduceMotion ? 0.6 + 0.4 * Math.sin((now - A.showStart) / 160) : 1;
+    const m = sv.cw > 3 * dpr ? sv.cw * 0.14 : 0;
+    for (let t = 0; t < N - N1; t++) {
+      const [x, y] = cellXY(sv, t);
+      const e = ev[N1 + t];
+      if (t >= tried) g.fillStyle = '#1b1b36';
+      else if (e.j < 0) g.fillStyle = css(GOLD, pulse);
+      else g.fillStyle = css(RED, 0.3 + 0.65 * (e.j / maxJ));
+      g.fillRect(x + m / 2, y + m / 2, sv.cw - m, sv.ch - m);
+    }
+    if (tried > 0) {
+      const [x, y] = cellXY(sv, tried - 1);
+      g.save();
+      g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.2 * dpr, sv.cw * 0.2);
+      g.shadowColor = css(cur && cur.j < 0 ? GOLD : ICE); g.shadowBlur = 8 * dpr;
+      g.strokeRect(x, y, sv.cw, sv.ch);
+      g.restore();
+    }
+  }
+
+  function drawMap(now) {
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, W, H);
+    const in2 = idx > N1 || (idx === N1 && A.phase !== 'stream');
+    if (!in2) { drawYard(ctx, now); return; }
+    drawGiant(ctx, now);
+    const since = idx > N1 ? now - birth[N1] : FADE_MS;
+    if (since < FADE_MS && !reduceMotion) {
+      const fg = fadeCv.getContext('2d');
+      fg.clearRect(0, 0, W, H);
+      drawYard(fg, now);
+      ctx.globalAlpha = 1 - since / FADE_MS;
+      ctx.drawImage(fadeCv, 0, 0);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Printer close-up helpers
+  function cellBox(g, x, y, s, rgb, a = 1) {
+    const m = s * 0.08;
+    g.fillStyle = rgb ? css(rgb, a) : '#1b1b36';
+    g.fillRect(x + m, y + m, s - 2 * m, s - 2 * m);
+  }
+  function qMark(g, x, y, s) {
+    g.fillStyle = '#55557a';
+    g.font = font(s * 0.55, 700);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('?', x + s / 2, y + s / 2 + s * 0.03);
+  }
+  function cross(g, x, y, s) {
+    g.save();
+    g.strokeStyle = css(RED); g.lineWidth = Math.max(1.5 * dpr, s * 0.12);
+    g.shadowColor = css(RED); g.shadowBlur = 6 * dpr;
+    g.strokeRect(x + s * 0.04, y + s * 0.04, s * 0.92, s * 0.92);
+    g.beginPath();
+    g.moveTo(x + s * 0.25, y + s * 0.25); g.lineTo(x + s * 0.75, y + s * 0.75);
+    g.moveTo(x + s * 0.75, y + s * 0.25); g.lineTo(x + s * 0.25, y + s * 0.75);
+    g.stroke();
+    g.restore();
+  }
+
+  // Part 1: the barcode on top, then one printed row per period tried; clashes marked, the fitting one framed in gold.
+  function drawZoom1(e, now) {
+    const b = e.b, L = b.length, rows = e.trials.length + 1;
+    const age = now - birth[idx - 1];
+    const u = drawDur >= 300 && A.phase === 'stream' ? Math.min(1, Math.max(0, age / drawDur)) : 1;
+    const shown = Math.min(rows, Math.floor(u * rows + 0.999)) || 1;
+    const z = Math.min(ZW / (L + 3.2), ZH / (rows + 2.3));
+    const x0 = (ZW - z * (L + 3)) / 2 + z * 2.4, y0 = (ZH - z * (rows + 1.6)) / 2;
+    const lab = (t, y, col) => {
+      zx.fillStyle = col; zx.font = font(z * 0.36, 700);
+      zx.textAlign = 'right'; zx.textBaseline = 'middle';
+      zx.fillText(t, x0 - z * 0.25, y + z / 2);
+    };
+    lab('code', y0, '#cccccc');
+    for (let t = 0; t < L; t++) {
+      cellBox(zx, x0 + t * z, y0, z, b[t] === '?' ? null : COL[b[t]]);
+      if (b[t] === '?') qMark(zx, x0 + t * z, y0, z);
+    }
+    for (let r = 0; r < shown; r++) {
+      const y = y0 + (r + 1.6) * z;
+      const tr = e.trials[r];
+      const p = tr ? tr.p : e.ans;
+      const sl = tr ? slotsOf(b, p, tr.j) : e.slots;
+      lab(`p=${p}`, y, tr ? '#ff8080' : css(GOLD));
+      for (let t = 0; t < L; t++) {
+        const x = x0 + t * z;
+        if (tr && t > tr.j) { zx.strokeStyle = 'rgba(255,255,255,0.1)'; zx.lineWidth = dpr; zx.strokeRect(x + z * 0.1, y + z * 0.1, z * 0.8, z * 0.8); continue; }
+        const c = sl[t % p];
+        cellBox(zx, x, y, z, c ? COL[c] : (tr ? null : ANY), c ? 1 : 0.55);
+        if (tr && t === tr.j) {
+          // the colour it should have been, as a small swatch
+          zx.fillStyle = css(COL[b[t]]);
+          zx.fillRect(x + z * 0.62, y + z * 0.62, z * 0.3, z * 0.3);
+          cross(zx, x, y, z);
+        }
+      }
+      // repeat boundaries
+      zx.strokeStyle = 'rgba(255,255,255,0.35)'; zx.lineWidth = Math.max(1, dpr);
+      for (let t = p; t < L; t += p) { zx.beginPath(); zx.moveTo(x0 + t * z, y - z * 0.08); zx.lineTo(x0 + t * z, y + z * 1.08); zx.stroke(); }
+      if (!tr) {
+        zx.save();
+        zx.strokeStyle = css(GOLD); zx.lineWidth = Math.max(1.5 * dpr, z * 0.08);
+        zx.shadowColor = css(GOLD); zx.shadowBlur = 10 * dpr;
+        zx.strokeRect(x0 - z * 0.04, y - z * 0.04, L * z + z * 0.08, z * 1.08);
+        zx.restore();
+        zx.fillStyle = css(GOLD); zx.font = font(z * 0.5, 700);
+        zx.textAlign = 'left'; zx.textBaseline = 'middle';
+        zx.fillText('✓', x0 + L * z + z * 0.2, y + z / 2);
+      }
+    }
+  }
+
+  // Part 2: the giant barcode wrapped at width p around the clash, so slot s is one column.
+  function drawZoom2(e) {
+    const p = e.p, nRows = Math.ceil(n2 / p);
+    const ok = e.j < 0;
+    const s = ok ? 0 : e.j % p;
+    const nc = Math.min(p, 9);
+    const c0 = Math.max(0, Math.min(p - nc, s - 4));
+    const r0 = ok ? 0 : Math.max(0, Math.floor(e.i / p) - 1);
+    const r1 = ok ? Math.min(nRows - 1, 7) : Math.min(nRows - 1, Math.floor(e.j / p) + 1);
+    const nr = r1 - r0 + 1;
+    const z = Math.min(ZW / (nc + 1), ZH / (nr + 1.6), ZW / 6);
+    const x0 = (ZW - z * nc) / 2 + z * 0.4, y0 = (ZH - z * nr) / 2 + z * 0.3;
+    // column header: slot numbers; row header: first position of the row
+    zx.font = font(z * 0.3, 700); zx.textBaseline = 'middle';
+    for (let c = 0; c < nc; c++) {
+      zx.fillStyle = !ok && c0 + c === s ? css(ICE) : '#55557a';
+      zx.textAlign = 'center';
+      zx.fillText(String(c0 + c), x0 + (c + 0.5) * z, y0 - z * 0.4);
+    }
+    if (!ok) {
+      zx.fillStyle = css(ICE, 0.12);
+      zx.fillRect(x0 + (s - c0) * z, y0 - z * 0.1, z, nr * z + z * 0.2);
+    }
+    for (let r = 0; r < nr; r++) {
+      for (let c = 0; c < nc; c++) {
+        const pos = (r0 + r) * p + c0 + c;
+        if (pos >= n2) continue;
+        const x = x0 + c * z, y = y0 + r * z, ch = big[pos];
+        if (ok) {
+          const fill = ch === '?' ? (slots2[pos % p] ? COL[slots2[pos % p]] : ANY) : COL[ch];
+          cellBox(zx, x, y, z, fill, ch === '?' ? 0.55 : 1);
+        } else {
+          cellBox(zx, x, y, z, ch === '?' ? null : COL[ch]);
+          if (ch === '?') qMark(zx, x, y, z);
+        }
+      }
+    }
+    if (ok) {
+      zx.save();
+      zx.strokeStyle = css(GOLD); zx.lineWidth = Math.max(1.5 * dpr, z * 0.06);
+      zx.shadowColor = css(GOLD); zx.shadowBlur = 10 * dpr;
+      zx.strokeRect(x0, y0, nc * z, nr * z);
+      zx.restore();
+      return;
+    }
+    const at = (q) => [x0 + (q % p - c0) * z, y0 + (Math.floor(q / p) - r0) * z];
+    const [ix, iy] = at(e.i);
+    zx.save();
+    zx.strokeStyle = css(GOLD); zx.lineWidth = Math.max(1.5 * dpr, z * 0.1);
+    zx.shadowColor = css(GOLD); zx.shadowBlur = 8 * dpr;
+    zx.strokeRect(ix + z * 0.04, iy + z * 0.04, z * 0.92, z * 0.92);
+    zx.restore();
+    const [jx, jy] = at(e.j);
+    cross(zx, jx, jy, z);
+  }
+
+  function drawZoom(now) {
+    if (!ZW || !ZH) return;
+    zx.clearRect(0, 0, ZW, ZH);
+    zx.fillStyle = '#0d0d20';
+    zx.fillRect(0, 0, ZW, ZH);
+    const cur = idx > 0 ? ev[idx - 1] : null;
+    if (!cur) {
+      zx.fillStyle = '#55557a'; zx.font = font(Math.min(ZW, ZH) * 0.06);
+      zx.textAlign = 'center'; zx.textBaseline = 'middle';
+      zx.fillText('waiting for a barcode…', ZW / 2, ZH / 2);
+      return;
+    }
+    if (cur.part === 1) drawZoom1(cur, now);
+    else drawZoom2(cur);
+  }
+
+  function draw(now) {
+    if (!N || !yardBase) return;
+    drawMap(now);
+    drawZoom(now);
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    const byP = Array.from({ length: maxP1 }, (_, p) => [ev.slice(0, N1).filter((e) => e.ans === p + 1).length, p + 1]).filter((t) => t[0] > 0);
+    return [
+      { terms: byP.map(([c, p]) => `${c}<small>×${p}</small>`), sep: '+', value: total1 },
+      { terms: ans2 > 1 ? [`${ans2 - 1}<small> clash</small>`, `${ans2}<small> fits</small>`] : [`${ans2}<small> fits</small>`], sep: '→', value: total2 },
+    ];
+  }
+
+  AoC.start({
+    day: 4,
+    parse,
+    load: setData,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    playTick: (sp) => { drawDur = traceDur(sp); },
+    step: (now, sp) => { drawDur = traceDur(sp); stepOne(now); },
+    stepSpeed: 1.2,
+    tail: () => drawDur,
+    skip: () => { while (idx < N) { birth[idx] = -1e9; idx++; } catchUpLayer(); },
+    frame: (now) => { if (N) renderDom(); draw(now); },
+    speed: (v) => { const s = Math.max(1, Math.round(Math.pow(600, v / 100))); return [s, `${s} step${s === 1 ? '' : 's'} / s`]; },
+    recStart,
+    recSpeed: recSpeedAt,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  Both parts solved. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

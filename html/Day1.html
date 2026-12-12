@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 1 Christmas Lights</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  h1 .credit code { color: var(--green); font: inherit; }
+  .sub { color: var(--muted); max-width: 76ch; margin: .6em 0 0; }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 5.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--red), var(--gold)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start; }
+  .tree-wrap { padding: 10px; }
+  .tree-box { position: relative; }
+  #lights { display: block; margin: 0 auto; cursor: crosshair; touch-action: manipulation; }
+  #tip {
+    position: absolute; pointer-events: none; z-index: 3; display: none;
+    background: #000; border: 1px solid var(--line); color: var(--bright);
+    padding: 3px 8px; border-radius: 4px; font-size: 13px; white-space: nowrap;
+    transform: translate(-50%, calc(-100% - 10px));
+  }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: .4em 1.1em; align-items: center; color: var(--muted); font-size: .8em; margin-top: .6em; }
+  .ramp { width: 8em; height: .55em; border-radius: .3em; background: linear-gradient(90deg, #96142a, #e62828, #ff8c1e, #ffd750, #fffad7); }
+  .ring { display: inline-block; width: .9em; height: .9em; border-radius: 50%; border: 2px dashed; vertical-align: -.15em; margin-right: .3em; }
+  .side { display: grid; gap: 14px; align-content: start; }
+  .side .top h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .side .bot h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .25em; }
+  .side li { display: grid; grid-template-columns: 2ch 5ch 1fr auto; gap: .5em; align-items: center; font-variant-numeric: tabular-nums; }
+  .side li .n { color: var(--muted); }
+  .side li .val { color: var(--bright); }
+  .side li .dots { letter-spacing: 1px; overflow: hidden; white-space: nowrap; font-size: .72em; }
+  .side .top .dots { color: var(--gold); }
+  .side .bot .dots { color: var(--ice); }
+  .side li .c { color: var(--muted); }
+  .side .wait { color: var(--muted); font-size: .87em; display: block; }
+  .tie { color: #ffb347; font-size: .8em; margin-top: .5em; }
+  .ticker { display: flex; gap: 8px; align-items: center; overflow: hidden; white-space: nowrap; height: 2.2em; }
+  .ticker .lbl { color: var(--muted); flex: none; }
+  .ticker span { color: #555577; font-variant-numeric: tabular-nums; }
+  .ticker span.new { color: var(--bright); text-shadow: 0 0 6px var(--gold); }
+  .factors { min-height: 1.6em; font-size: 1.05em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader, body.rec .ticker, body.rec #tip { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "tree stats" "tree side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g" "h h" "tree stats" "tree side" "tree res";
+  }
+  body.rec .sub { font-size: .78em; margin-top: .3em; max-width: none; }
+  body.rec .panel { padding: .55em .75em; }
+  body.rec .tree-wrap { grid-area: tree; display: flex; flex-direction: column; min-height: 0; }
+  body.rec .tree-box { flex: 1; min-height: 0; }
+  body.rec #lights { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); cursor: none; }
+  body.rec .legend { font-size: .68em; margin-top: .3em; }
+  body.rec .side { grid-area: side; gap: .55em; }
+  body.rec.wide .side { grid-template-columns: 1fr 1fr; }
+  body.rec article.part p { font-size: .75em; margin-bottom: .2em; }
+  body.rec article.part h2 { margin-bottom: .3em; font-size: .9em; }
+  body.rec .factors { font-size: .95em; min-height: 1.5em; }
+  body.rec .answer { font-size: .85em; }
+  body.rec .done { font-size: .9em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 1: Christmas Lights. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/1/input" target="_blank" rel="noopener">adventofcode.com/2026/day/1/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day1.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day1.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Stream one number">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="55" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Lights phase
+          <select id="recDur">
+            <option value="12">12 s</option>
+            <option value="18" selected>18 s</option>
+            <option value="25">25 s</option>
+            <option value="40">40 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 1: Christmas Lights ---</span><span class="credit">solved in Python with <code>collections.Counter</code></span></h1>
+        <p class="sub">Every number in the input switches on its bulb. <b>The more often a number turns up, the brighter its bulb glows.</b>
+          <span class="g">Gold rings</span> mark the 3 most frequent numbers, <span class="i">icy rings</span> the 3 least frequent.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k">Streamed</div><div class="v" id="sStream">0</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat"><div class="k">Bulbs lit</div><div class="v" id="sLit">0</div></div>
+        <div class="stat"><div class="k">Brightest</div><div class="v" id="sMax">0</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel tree-wrap">
+          <div class="tree-box" id="treeBox">
+            <canvas id="lights" aria-label="Christmas tree of bulbs; each bulb is one distinct number and glows brighter the more often it appears"></canvas>
+            <div id="tip"></div>
+          </div>
+          <div class="legend">
+            <span>seen 1×</span><span class="ramp"></span><span id="legendMax">seen 7×</span>
+            <span><span class="ring" style="border-color:var(--gold)"></span>top 3</span>
+            <span><span class="ring" style="border-color:var(--ice)"></span>bottom 3</span>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel top"><h2>★ Top 3 (most seen)</h2><ol id="topList"></ol><div class="tie" id="topTie" hidden></div></div>
+          <div class="panel bot"><h2>❄ Bottom 3 (least seen)</h2><ol id="botList"></ol><div class="tie" id="botTie" hidden></div></div>
+        </div>
+      </div>
+
+      <div class="panel ticker" aria-hidden="true"><span class="lbl">stream ›</span><div id="ticker"></div></div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Product of the 3 most frequent values</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Product of the 3 least frequent values</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>Counter(ids).most_common(3)</code> and <code>most_common()[:-4:-1]</code>; ties break by first-seen order, just like Python.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  // ---------------- state ----------------
+  let data = [], uniq = [], idxOf = new Map();
+  let counts = new Int32Array(0), hitAt = new Float64Array(0), twinkleOff = new Float32Array(0);
+  let seenOrder = [];            // tile indices in first-seen order (Counter insertion order)
+  let pos = 0, maxNow = 0, maxFinal = 1;
+  let top3 = [], bot3 = [], topTie = false, botTie = false, ranksDirty = true;
+  let ticker = [], tickerDirty = true;
+  const SHOW_MS = 4200, FADE_MS = 900;
+
+  // recording pace: the whole input streams at an even rate over the chosen duration
+  let recSpeed = 100;
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const toks = text.split(/\s+/).filter(Boolean);
+    const nums = toks.map(Number);
+    const bad = nums.findIndex((x) => !Number.isInteger(x));
+    if (bad >= 0) throw new Error(`"${toks[bad].slice(0, 20)}" isn't a whole number.`);
+    if (!nums.length) throw new Error('The input is empty.');
+    return nums;
+  }
+
+  function setData(nums, label) {
+    data = nums;
+    uniq = [...new Set(nums)].sort((a, b) => a - b);
+    idxOf = new Map(uniq.map((v, i) => [v, i]));
+    counts = new Int32Array(uniq.length);
+    hitAt = new Float64Array(uniq.length);
+    twinkleOff = Float32Array.from(uniq, () => Math.random() * Math.PI * 2);
+    const full = new Int32Array(uniq.length);
+    for (const v of nums) full[idxOf.get(v)]++;
+    maxFinal = Math.max(1, ...full);
+    planTree(uniq.length);
+    $('#legendMax').textContent = `seen ${maxFinal}×`;
+    $('#sourceTxt').textContent = `Input: ${label} · ${nums.length} numbers · ${uniq.length} distinct`;
+  }
+
+  // ---------------- tree plan ----------------
+  // Four stacked tiers; each row is one bulb wider than the one above (hex-staggered).
+  // Rows grow until there are enough slots, then a seeded random set of spare slots is left dark.
+  let tileRow = new Int16Array(0), tileK = new Int16Array(0), rowW = [], tiers = [], nRows = 0, maxW = 1;
+
+  function mulberry32(a) {
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function planTree(n) {
+    let rows, tl;
+    for (let m = 2; ; m++) {
+      const a = Math.ceil(m * 0.45);
+      rows = []; tl = [];
+      for (let j = 0; j < 4; j++) {
+        const start = 1 + j * a, h = m + j, r0 = rows.length;
+        for (let k = 0; k < h; k++) rows.push(start + k);
+        tl.push([r0, rows.length - 1]);
+      }
+      if (rows.reduce((x, y) => x + y, 0) >= n) break;
+    }
+    const slots = [];
+    rows.forEach((w, r) => { for (let k = 0; k < w; k++) slots.push([r, k]); });
+    const ids = slots.map((_, i) => i).slice(1); // never drop the tip
+    const rnd = mulberry32(2026);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    const dropSet = new Set(ids.slice(0, slots.length - n));
+    const kept = slots.filter((_, i) => !dropSet.has(i));
+    tileRow = Int16Array.from(kept, (s) => s[0]);
+    tileK = Int16Array.from(kept, (s) => s[1]);
+    rowW = rows; tiers = tl; nRows = rows.length; maxW = Math.max(...rows);
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#lights'), ctx = cv.getContext('2d');
+  const TOP = 3.0, RH = 0.82, BOT = 3.6, KSL = 0.5 / RH; // in bulb-spacing units
+  let d = 10, S = 10;                                     // spacing in CSS px / device px
+  let bx = new Float32Array(0), by = new Float32Array(0), starX = 0, starY = 0;
+  let heatSprites = [], showSprites = [], flashSprite = null, bg = null;
+  const rowY = (r) => (TOP + r * RH) * S;
+
+  function layout() {
+    const n = uniq.length;
+    if (!n) return;
+    AoC.buildGarland();
+    const box = $('#treeBox');
+    const availW = box.clientWidth;
+    const availH = A.rec ? box.clientHeight : Math.min(innerHeight * 0.82, availW * 1.6);
+    if (availW <= 0 || availH <= 0) return;
+    const unitsW = maxW + 3.6, unitsH = TOP + (nRows - 1) * RH + BOT;
+    d = Math.min(availW / unitsW, availH / unitsH, 46);
+    const cw = unitsW * d, ch = unitsH * d;
+    cv.style.width = `${cw}px`;
+    cv.style.height = `${ch}px`;
+    cv.width = Math.round(cw * dpr);
+    cv.height = Math.round(ch * dpr);
+    S = d * dpr;
+    const cx = cv.width / 2;
+    bx = new Float32Array(n); by = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const r = tileRow[i];
+      bx[i] = cx + (tileK[i] - (rowW[r] - 1) / 2) * S;
+      by[i] = rowY(r);
+    }
+    buildSprites();
+    buildBg();
+  }
+
+  const RAMP = [[0, [150, 20, 42]], [0.35, [230, 40, 40]], [0.6, [255, 140, 30]], [0.85, [255, 215, 80]], [1, [255, 250, 215]]];
+  function heat(t) {
+    for (let k = 1; k < RAMP.length; k++) {
+      if (t <= RAMP[k][0]) {
+        const [t0, a] = RAMP[k - 1], [t1, b] = RAMP[k];
+        const u = (t - t0) / (t1 - t0);
+        return a.map((x, j) => Math.round(x + (b[j] - x) * u));
+      }
+    }
+    return RAMP[RAMP.length - 1][1];
+  }
+
+  function bulbSprite(rgb, glow, lit) {
+    const size = Math.ceil(S * 2);
+    const oc = document.createElement('canvas');
+    oc.width = oc.height = size;
+    const g = oc.getContext('2d');
+    const cx = size / 2, cy = size / 2 + S * 0.05, r = S * 0.28;
+    if (lit) {
+      const h = g.createRadialGradient(cx, cy, 0, cx, cy, S * (0.45 + 0.5 * glow));
+      h.addColorStop(0, `rgba(${rgb},${0.15 + 0.5 * glow})`);
+      h.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = h;
+      g.fillRect(0, 0, size, size);
+    }
+    g.fillStyle = lit ? '#2f6b3c' : '#1c3a26';
+    g.fillRect(cx - r * 0.42, cy - r * 1.32, r * 0.84, r * 0.5);
+    const b = g.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.08, cx, cy, r);
+    if (lit) {
+      const dark = rgb.map((x) => Math.round(x * 0.55));
+      b.addColorStop(0, 'rgba(255,255,255,0.95)');
+      b.addColorStop(0.35, `rgb(${rgb})`);
+      b.addColorStop(1, `rgb(${dark})`);
+    } else {
+      b.addColorStop(0, '#3d4a5c');
+      b.addColorStop(1, '#16202a');
+    }
+    g.fillStyle = b;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fill();
+    return oc;
+  }
+
+  function buildSprites() {
+    heatSprites = [bulbSprite(null, 0, false)];
+    for (let l = 1; l <= maxFinal; l++) {
+      const t = l / maxFinal;
+      heatSprites.push(bulbSprite(heat(t), t, true));
+    }
+    showSprites = [[255, 60, 60], [40, 220, 90], [255, 210, 60], [80, 170, 255]].map((c) => bulbSprite(c, 0.85, true));
+    flashSprite = bulbSprite([255, 255, 240], 1, true);
+  }
+
+  function gift(g, x, w, h, body, ribbon, gy) {
+    const y = gy - h;
+    g.fillStyle = body;
+    g.fillRect(x, y, w, h);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(x + w * 0.7, y, w * 0.3, h);
+    g.fillStyle = ribbon;
+    g.fillRect(x + w * 0.44, y, w * 0.12, h);
+    g.fillRect(x, y + h * 0.35, w, h * 0.13);
+    for (const [ox, rot] of [[-0.2, -0.5], [0.2, 0.5]]) {
+      g.beginPath();
+      g.ellipse(x + w * 0.5 + ox * S, y - 0.16 * S, 0.3 * S, 0.16 * S, rot, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  // Static scenery: tree tiers, tinsel, trunk, presents. Drawn once per layout.
+  function buildBg() {
+    bg = document.createElement('canvas');
+    bg.width = cv.width; bg.height = cv.height;
+    const g = bg.getContext('2d');
+    const D = S, cx = cv.width / 2;
+    const gy = cv.height - 0.5 * D;
+    const lastBase = rowY(nRows - 1) + 0.75 * D;
+
+    const glow = g.createRadialGradient(cx, gy, 0, cx, gy, cv.width * 0.45);
+    glow.addColorStop(0, 'rgba(255,255,255,0.12)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = glow;
+    g.beginPath();
+    g.ellipse(cx, gy, cv.width * 0.45, 0.9 * D, 0, 0, Math.PI * 2);
+    g.fill();
+
+    const tg = g.createLinearGradient(cx - 1.2 * D, 0, cx + 1.2 * D, 0);
+    tg.addColorStop(0, '#3b2412'); tg.addColorStop(0.5, '#6b4423'); tg.addColorStop(1, '#2e1c0e');
+    g.fillStyle = tg;
+    g.fillRect(cx - 1.2 * D, lastBase - 0.8 * D, 2.4 * D, gy - (lastBase - 0.8 * D));
+
+    let apex0 = 0;
+    for (let j = tiers.length - 1; j >= 0; j--) {
+      const [r0, r1] = tiers[j];
+      const y0 = rowY(r0), h0 = (rowW[r0] / 2 + 0.7) * D;
+      const apexY = y0 - h0 / KSL;
+      const baseY = rowY(r1) + 0.75 * D;
+      const bh = h0 + (baseY - y0) * KSL;
+      if (j === 0) apex0 = apexY;
+
+      g.beginPath();
+      g.moveTo(cx, apexY);
+      g.lineTo(cx + bh, baseY);
+      const segs = Math.max(3, Math.round((2 * bh) / (1.8 * D)));
+      const sw = (2 * bh) / segs;
+      for (let s = 0; s < segs; s++) {
+        const x1 = cx + bh - s * sw, x2 = x1 - sw;
+        g.quadraticCurveTo((x1 + x2) / 2, baseY + 0.9 * D, x2, baseY);
+      }
+      g.closePath();
+      const fg = g.createLinearGradient(0, apexY, 0, baseY + 0.5 * D);
+      fg.addColorStop(0, '#1f7d3c');
+      fg.addColorStop(1, '#0a361a');
+      g.fillStyle = fg;
+      g.fill();
+
+      g.save();
+      g.clip();
+      const sg = g.createLinearGradient(cx - bh, 0, cx + bh, 0);
+      sg.addColorStop(0, 'rgba(0,0,0,0.35)');
+      sg.addColorStop(0.45, 'rgba(0,0,0,0)');
+      sg.addColorStop(1, 'rgba(0,0,0,0.45)');
+      g.fillStyle = sg;
+      g.fillRect(cx - bh, apexY, 2 * bh, baseY - apexY + D);
+      const ty = apexY + (baseY - apexY) * 0.62, th = h0 + (ty - y0) * KSL;
+      g.strokeStyle = 'rgba(255,216,77,0.38)';
+      g.lineWidth = Math.max(1, 0.14 * D);
+      g.setLineDash([0.25 * D, 0.22 * D]);
+      g.beginPath();
+      g.moveTo(cx - th, ty - 0.6 * D);
+      g.quadraticCurveTo(cx, ty + 2.2 * D, cx + th, ty - 0.6 * D);
+      g.stroke();
+      g.restore();
+    }
+
+    gift(g, cx - 4.9 * D, 2.6 * D, 2.0 * D, '#b3202a', '#ffd84d', gy);
+    gift(g, cx + 1.6 * D, 2.2 * D, 1.5 * D, '#1f5fa8', '#e8e8f0', gy);
+    gift(g, cx + 4.1 * D, 1.6 * D, 1.1 * D, '#1d7a3a', '#ff4d4d', gy);
+
+    starX = cx;
+    starY = apex0 + 0.15 * D;
+  }
+
+  new ResizeObserver(() => layout()).observe($('#treeBox'));
+
+  // ---------------- streaming logic ----------------
+  function stepOne(now) {
+    const v = data[pos++];
+    const i = idxOf.get(v);
+    if (counts[i] === 0) seenOrder.push(i);
+    counts[i]++;
+    if (counts[i] > maxNow) maxNow = counts[i];
+    hitAt[i] = now;
+    ticker.push(v);
+    if (ticker.length > 24) ticker.shift();
+    tickerDirty = true;
+    ranksDirty = true;
+  }
+
+  // Same ordering as Counter.most_common(): count desc, ties in first-seen order.
+  function computeRanks() {
+    if (seenOrder.length < 3) { top3 = []; bot3 = []; topTie = botTie = false; return; }
+    const s = seenOrder.slice().sort((a, b) => counts[b] - counts[a]);
+    const L = s.length;
+    top3 = s.slice(0, 3);
+    bot3 = s.slice(-3).reverse(); // most_common()[:-4:-1]
+    topTie = L > 3 && counts[s[3]] === counts[s[2]];
+    botTie = L > 3 && counts[s[L - 4]] === counts[s[L - 3]];
+  }
+
+  function reset() {
+    counts.fill(0);
+    hitAt.fill(0);
+    seenOrder = [];
+    pos = 0; maxNow = 0;
+    ticker = [];
+    tickerDirty = ranksDirty = true;
+  }
+
+  // ---------------- tooltip ----------------
+  const tip = $('#tip');
+  cv.addEventListener('pointermove', (e) => {
+    if (A.rec) return;
+    const r = cv.getBoundingClientRect();
+    const mx = (e.clientX - r.left) * dpr, my = (e.clientY - r.top) * dpr;
+    let best = -1, bd = (S * 0.6) ** 2;
+    for (let i = 0; i < uniq.length; i++) {
+      const dx = bx[i] - mx, dy = by[i] - my, dd = dx * dx + dy * dy;
+      if (dd < bd) { bd = dd; best = i; }
+    }
+    if (best < 0) { tip.style.display = 'none'; return; }
+    const k = counts[best];
+    tip.textContent = `${uniq[best]} · ${k ? `seen ${k}×` : 'not seen yet'}`;
+    tip.style.left = `${cv.offsetLeft + bx[best] / dpr}px`;
+    tip.style.top = `${cv.offsetTop + by[best] / dpr - d * 0.3}px`;
+    tip.style.display = 'block';
+  });
+  cv.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+
+  // ---------------- DOM rendering ----------------
+  const fmtDots = (k) => (k <= 12 ? '●'.repeat(k) : '');
+  let lastRankKey = '';
+  function renderRanks() {
+    const key = top3.concat(bot3).map((i) => `${i}:${counts[i]}`).join(',') + topTie + botTie;
+    if (key === lastRankKey) return;
+    lastRankKey = key;
+    const list = (ids) => ids.length
+      ? ids.map((i, n) => `<li><span class="n">${n + 1}</span><span class="val">${uniq[i]}</span><span class="dots">${fmtDots(counts[i])}</span><span class="c">${counts[i]}×</span></li>`).join('')
+      : '<li class="wait">Waiting for 3 different numbers…</li>';
+    $('#topList').innerHTML = list(top3);
+    $('#botList').innerHTML = list(bot3);
+    const tieMsg = 'Tie at the cut-off: first-seen order decides, as in Python.';
+    $('#topTie').hidden = !topTie; $('#topTie').textContent = `⚠ ${tieMsg}`;
+    $('#botTie').hidden = !botTie; $('#botTie').textContent = `⚠ ${tieMsg}`;
+  }
+
+  let lastStatKey = '';
+  function renderStats() {
+    const key = `${pos}|${seenOrder.length}|${maxNow}`;
+    if (key === lastStatKey) return;
+    lastStatKey = key;
+    $('#sStream').innerHTML = `${pos}<small> / ${data.length}</small>`;
+    $('#sLit').innerHTML = `${seenOrder.length}<small> / ${uniq.length}</small>`;
+    $('#sMax').innerHTML = `${maxNow}<small>×</small>`;
+    $('#sBar').style.width = `${data.length ? (100 * pos) / data.length : 0}%`;
+  }
+
+  function renderTicker() {
+    if (!tickerDirty) return;
+    tickerDirty = false;
+    const t = ticker.slice().reverse();
+    $('#ticker').innerHTML = t.map((v, k) => `<span${k === 0 ? ' class="new"' : ''}>${v}</span>`).join(' ');
+  }
+
+  // ---------------- drawing ----------------
+  function ring(i, color, rad, now) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.5 * dpr, S * 0.07);
+    ctx.setLineDash([S * 0.16, S * 0.09]);
+    ctx.lineDashOffset = reduceMotion ? 0 : -(now / 40) * dpr;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = S * 0.35;
+    ctx.beginPath();
+    ctx.arc(bx[i], by[i] + S * 0.05, S * rad, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawStar(now) {
+    let b;
+    if (A.phase === 'stream') b = 0.15 + (0.45 * pos) / (data.length || 1);
+    else if (A.phase === 'show') b = reduceMotion ? 0.9 : 0.7 + 0.3 * Math.abs(Math.sin((now - A.showStart) / 180));
+    else if (A.phase === 'results') b = 0.9;
+    else b = 1;
+    const R = 1.1 * S, x = starX, y = starY;
+    ctx.save();
+    const gl = ctx.createRadialGradient(x, y, 0, x, y, R * (1.6 + 2.2 * b));
+    gl.addColorStop(0, `rgba(255,216,77,${0.55 * b})`);
+    gl.addColorStop(1, 'rgba(255,216,77,0)');
+    ctx.fillStyle = gl;
+    ctx.fillRect(x - R * 4, y - R * 4, R * 8, R * 8);
+    if (A.phase === 'done' && !reduceMotion) {
+      ctx.translate(x, y);
+      ctx.rotate(now / 4000);
+      ctx.strokeStyle = 'rgba(255,230,150,0.3)';
+      ctx.lineWidth = Math.max(1, 0.06 * S);
+      for (let k = 0; k < 12; k++) {
+        ctx.rotate(Math.PI / 6);
+        ctx.beginPath();
+        ctx.moveTo(R * 1.2, 0);
+        ctx.lineTo(R * (k % 2 ? 2.2 : 3.0), 0);
+        ctx.stroke();
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const rr = k % 2 ? R * 0.45 : R;
+      const a = -Math.PI / 2 + (k * Math.PI) / 5;
+      ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#5e5224';
+    ctx.fill();
+    const sg = ctx.createRadialGradient(x, y - R * 0.2, 0, x, y, R);
+    sg.addColorStop(0, '#fffbe0');
+    sg.addColorStop(1, '#ffbf1a');
+    ctx.globalAlpha = b;
+    ctx.fillStyle = sg;
+    ctx.fill();
+    ctx.globalAlpha = 0.5 + 0.5 * b;
+    ctx.strokeStyle = '#ffd84d';
+    ctx.lineWidth = Math.max(1, 0.06 * S);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function draw(now) {
+    const n = uniq.length;
+    if (!n || !bg || bx.length !== n) return;
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(bg, 0, 0);
+    const t = now / 1000;
+    let showMix = 0, el = 0;
+    if (A.phase === 'show') {
+      el = now - A.showStart;
+      showMix = el < SHOW_MS - FADE_MS ? Math.min(1, el / 300) : Math.max(0, (SHOW_MS - el) / FADE_MS);
+    }
+    const sec = el / 1000;
+    for (let i = 0; i < n; i++) {
+      const dx = bx[i] - S, dy = by[i] - S;
+      if (showMix < 1) {
+        const c = counts[i];
+        let a = 1;
+        if (c > 0 && !reduceMotion) a = 0.84 + 0.16 * Math.sin(t * 2.3 + twinkleOff[i]);
+        ctx.globalAlpha = a * (1 - showMix);
+        ctx.drawImage(heatSprites[c], dx, dy);
+        if (A.phase === 'stream') {
+          const age = now - hitAt[i];
+          if (age < 420) {
+            ctx.globalAlpha = 1 - age / 420;
+            ctx.drawImage(flashSprite, dx, dy);
+          }
+        }
+      }
+      if (showMix > 0) {
+        const r = tileRow[i], c = tileK[i];
+        let k, w;
+        if (reduceMotion) { k = (r + c) & 3; w = 1; }
+        else {
+          k = (r + c + Math.floor(sec * 5)) & 3;
+          w = 0.3 + 0.7 * Math.max(0, Math.sin(sec * 7 - r * 0.5));
+        }
+        ctx.globalAlpha = showMix * w;
+        ctx.drawImage(showSprites[k], dx, dy);
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (showMix < 1) {
+      for (const i of top3) ring(i, '#ffd84d', 0.47, now);
+      for (const i of bot3) ring(i, '#7fd4ff', top3.includes(i) ? 0.38 : 0.47, now);
+    }
+    drawStar(now);
+  }
+
+  // ---------------- results ----------------
+  // Each part multiplies its three numbers.
+  function results() {
+    return [top3, bot3].map((ids) => {
+      const vals = ids.map((i) => uniq[i]);
+      return { terms: vals.map(String), sep: '×', tail: '<span class="x">=</span>', value: vals.reduce((p, v) => p * BigInt(v), 1n) };
+    });
+  }
+
+  AoC.start({
+    day: 1,
+    parse,
+    load: setData,
+    layout,
+    reset,
+    started: () => pos > 0,
+    finished: () => pos >= data.length,
+    step: (now) => stepOne(now),
+    skip: (now) => { while (pos < data.length) stepOne(now - 1000); },
+    onFinish: () => { ranksDirty = true; },
+    frame: (now) => {
+      if (ranksDirty) { computeRanks(); ranksDirty = false; }
+      if (uniq.length) { renderRanks(); renderStats(); renderTicker(); }
+      draw(now);
+    },
+    speed: (v) => { const s = Math.round(2 * Math.pow(1000, v / 100)); return [s, `${s} / s`]; },
+    recStart: (recDur) => { recSpeed = data.length / recDur; },
+    recSpeed: () => recSpeed,
+    recDelay: 1200,
+    showMs: SHOW_MS,
+    results,
+    resultTiming: { pre: 350, per: 450, count: 1400, post: 400 },
+    doneText: '★ ★  Both parts lit. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

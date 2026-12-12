@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 10 Icy Expanse</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  :root { --crys: #b98cff; --mint: #3ddc6a; }
+  .sub { color: var(--muted); max-width: 82ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+  .sub .c { color: var(--crys); }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 7.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat .v .q { color: #44446a; text-shadow: none; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--crys), var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .bots h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .regs h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .bots, .regs { display: flex; flex-direction: column; min-height: 0; }
+  .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6em, 1fr)); gap: .3em; font-size: .8em; font-variant-numeric: tabular-nums; }
+  .chip { display: flex; align-items: center; gap: .4em; padding: .1em .4em; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); white-space: nowrap; }
+  .chip i { width: .8em; height: .8em; border-radius: 50%; flex: none; background: var(--c); box-shadow: 0 0 5px var(--c); }
+  .chip.home { color: var(--gold); border-color: #6a5a20; background: #221d0c; }
+  .tape { margin-top: .5em; display: flex; gap: .12em; overflow: hidden; font-size: .95em; min-height: 1.6em; white-space: nowrap; }
+  .tape span { flex: none; width: 1.25em; text-align: center; color: #3c3c66; border-radius: 3px; }
+  .tape span.past { color: #7a7aa6; }
+  .tape span.now { color: #0f0f23; background: var(--ice); box-shadow: 0 0 6px var(--ice); }
+  .bots .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 6em; font-variant-numeric: tabular-nums; }
+  .cap b { color: var(--text); font-weight: 400; }
+  .cap .g { color: var(--gold); }
+  .cap .i { color: var(--ice); }
+  .cap .c { color: var(--crys); }
+  table.rt { width: 100%; border-collapse: collapse; font-size: .82em; font-variant-numeric: tabular-nums; }
+  .rt th { color: var(--muted); font-weight: 400; text-align: right; padding: .1em .35em; border-bottom: 1px solid var(--line); }
+  .rt td { text-align: right; padding: .15em .35em; color: #55557a; }
+  .rt th:first-child, .rt td:first-child { text-align: left; }
+  .rt tr.cur td { background: #1b1b38; color: var(--text); }
+  .rt td.g { color: var(--gold); text-shadow: 0 0 5px rgba(255, 216, 77, .5); }
+  .rt td.i { color: var(--ice); text-shadow: 0 0 5px rgba(127, 212, 255, .5); }
+  .rt td.run { color: var(--bright); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; margin-left: .3ch; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .bots .cap { min-height: 4.5em; }
+  body.rec .side .note { display: none; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 10: Icy Expanse. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/10/input" target="_blank" rel="noopener">adventofcode.com/2026/day/10/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day10.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day10.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (regions of # . @ S separated by blank lines)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Take the next move">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="50" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Moving
+          <select id="recDur">
+            <option value="20" selected>20 s</option>
+            <option value="24">24 s</option>
+            <option value="28">28 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 10: Icy Expanse ---</span><span class="credit">solved in Python: shortest paths, then A* over all robots at once</span></h1>
+        <p class="sub">Every region is a row of walled-off mazes of <span class="c">time crystals</span>, one robot and one <span class="g">shelter</span> in each.
+          Part 1 sends instructions to one robot at a time, so the fewest is every robot's <b>shortest path</b>, summed (shown side by side here).
+          Part 2 can only <span class="i">broadcast</span>: every robot that can take the step does. An A* search over all robots at once, guided by the exact
+          answer for every pair of robots, finds the shortest common instruction tape.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">Region</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k" id="sP1K">Part 1 · product</div><div class="v" id="sP1">?</div></div>
+        <div class="stat p2"><div class="k" id="sP2K">Part 2 · product</div><div class="v" id="sP2">?</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="The current region: its walled-off mazes of time crystals, each with one robot walking to its shelter"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel bots"><h2 id="botsTitle">🤖 Robots</h2>
+            <div class="chips" id="chips"></div>
+            <div class="tape" id="tape" aria-hidden="true"></div>
+            <div class="cap" id="cap">Press Play to start.</div></div>
+          <div class="panel regs"><h2>❄ Regions</h2>
+            <table class="rt"><thead><tr><th>#</th><th>robots</th><th>Part 1</th><th>Part 2</th></tr></thead><tbody id="regRows"></tbody></table>
+            <div class="note">Part 1: individual instructions. Part 2: broadcast instructions. Each answer is the product down its column.</div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Product of the fewest single-robot instructions per region</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Product of the fewest broadcast instructions per region</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>fewest_instructions</code> (the cheapest assignment of robots to distinct shelters by BFS distance, a DP over the shelters used;
+    robots walk their shortest paths here) and <code>fewest_broadcasts</code> (A* over the tuple of robot positions with a bucket queue, every instruction moving
+    all robots that can; the heuristic is the largest exact answer of any pair of robots, from a backward BFS over the pair's positions), with the products as BigInt.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], CRYS = [185, 140, 255];
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const DR = [-1, 1, 0, 0], DC = [0, 0, -1, 1];          // Python's STEPS order: up, down, left, right
+  const ARROW = ['↑', '↓', '←', '→'];
+  const MOVE_MS = reduceMotion ? 0 : 260, FADE_MS = reduceMotion ? 0 : 350;
+  const HOLD_IN = 450, HOLD_OUT = 900, REC_HOLD_IN = 250, REC_HOLD_OUT = 550;
+  const SHOW_MS = 1200, REC_SLOW = 2, REC_SLOW_N = 3;
+
+  // ---------------- state ----------------
+  let regs = [], steps = [], N = 0, N1 = 0, p1 = 0n, p2 = 0n;
+  let idx = 0, birth = 0, dur = 0, holdUntil = 0, viewKey = '', viewAt = 0;
+  let recSp = [], fastStart = 0, fastKey = '';
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const blocks = text.replace(/\r/g, '').trim().split(/\n\s*\n/).map((b) => b.split('\n').map((l) => l.trimEnd()).filter(Boolean));
+    if (!blocks.length || !blocks[0].length) throw new Error('The input is empty.');
+    for (const g of blocks) {
+      const w = g[0].length;
+      for (const l of g) {
+        if (l.length !== w) throw new Error('Every row of a region must have the same length.');
+        if (/[^#.@S]/.test(l)) throw new Error('Only the tiles # . @ S may appear in a region.');
+      }
+    }
+    return blocks;
+  }
+
+  function bfs(g, C, open, start) {
+    const dist = new Int32Array(open.length).fill(-1), q = [start];
+    dist[start] = 0;
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], r = Math.floor(i / C), c = i % C;
+      for (let d = 0; d < 4; d++) {
+        const r2 = r + DR[d], c2 = c + DC[d];
+        if (r2 < 0 || r2 >= g.length || c2 < 0 || c2 >= C) continue;
+        const j = r2 * C + c2;
+        if (open[j] && dist[j] < 0) { dist[j] = dist[i] + 1; q.push(j); }
+      }
+    }
+    return dist;
+  }
+
+  // Part 1 (mirrors fewest_instructions): cheapest assignment of robots to distinct shelters, a DP over the shelters used
+  function assignment(robots, toShelter) {
+    let best = new Map([[0, 0]]);
+    for (const p of robots) {
+      const nxt = new Map();
+      for (const [used, cost] of best) {
+        toShelter.forEach((dist, j) => {
+          if ((used >> j) & 1 || dist[p] < 0) return;
+          const key = used | (1 << j), c = cost + dist[p];
+          if (!nxt.has(key) || c < nxt.get(key)) nxt.set(key, c);
+        });
+      }
+      best = nxt;
+    }
+    if (!best.size) throw new Error('Some robot cannot reach a shelter of its own.');
+    return Math.min(...best.values());
+  }
+
+  // Part 2 (mirrors fewest_broadcasts): A* over the tuple of robot positions, heuristic from exact pair tables
+  function broadcast(n, move, goal, areaN) {
+    const tables = [];
+    const groups = [];
+    if (n === 1) groups.push([0]);
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) groups.push([a, b]);
+    for (const g of groups) {
+      const a = g[0], b = g.length > 1 ? g[1] : -1, nb = b < 0 ? 1 : areaN[b], size = areaN[a] * nb;
+      const fwd = (s, d) => (b < 0 ? move[a][s * 4 + d] : move[a][Math.floor(s / nb) * 4 + d] * nb + move[b][(s % nb) * 4 + d]);
+      const cnt = new Int32Array(size + 1);
+      for (let s = 0; s < size; s++) for (let d = 0; d < 4; d++) cnt[fwd(s, d) + 1]++;
+      for (let s = 0; s < size; s++) cnt[s + 1] += cnt[s];
+      const fill = cnt.slice(0, size), back = new Int32Array(size * 4);
+      for (let s = 0; s < size; s++) for (let d = 0; d < 4; d++) { const t = fwd(s, d); back[fill[t]++] = s; }
+      const dist = new Int32Array(size).fill(-1), q = new Int32Array(size);
+      const gs = b < 0 ? goal[a] : goal[a] * nb + goal[b];
+      dist[gs] = 0; q[0] = gs;
+      for (let h = 0, tl = 1; h < tl; h++) {
+        const s = q[h];
+        for (let e = cnt[s]; e < cnt[s + 1]; e++) { const t = back[e]; if (dist[t] < 0) { dist[t] = dist[s] + 1; q[tl++] = t; } }
+      }
+      tables.push({ a, b, nb, dist });
+    }
+    const INF = Infinity;
+    const h = (st) => {
+      let m = 0;
+      for (const t of tables) {
+        const v = t.dist[t.b < 0 ? st[t.a] : st[t.a] * t.nb + st[t.b]];
+        if (v < 0) return INF;
+        if (v > m) m = v;
+      }
+      return m;
+    };
+    const start = new Int32Array(n), goalKey = goal.join(',');   // every robot starts at local index 0
+    const best = new Map(), states = new Map(), parent = new Map(), buckets = new Map();
+    const sk = start.join(','), h0 = h(start);
+    best.set(sk, 0); states.set(sk, start);
+    buckets.set(h0, [sk]);
+    let f = h0, found = null;
+    while (f < INF) {
+      const bk = buckets.get(f);
+      if (!bk || !bk.length) {
+        buckets.delete(f);
+        f = buckets.size ? Math.min(...buckets.keys()) : INF;
+        continue;
+      }
+      const key = bk.pop(), st = states.get(key), cost = best.get(key);
+      if (key === goalKey) { found = key; break; }
+      if (cost + h(st) < f) continue;
+      for (let d = 0; d < 4; d++) {
+        const nx = new Int32Array(n);
+        for (let i = 0; i < n; i++) nx[i] = move[i][st[i] * 4 + d];
+        const nk = nx.join(',');
+        if (cost + 1 < (best.has(nk) ? best.get(nk) : INF)) {
+          const hn = h(nx);
+          if (hn === INF) continue;
+          best.set(nk, cost + 1); states.set(nk, nx); parent.set(nk, [key, d]);
+          const fk = cost + 1 + hn;
+          if (!buckets.has(fk)) buckets.set(fk, []);
+          buckets.get(fk).push(nk);
+        }
+      }
+    }
+    if (found === null) throw new Error('No broadcast brings every robot home in some region.');
+    const dirs = [];
+    for (let k = found; parent.has(k); k = parent.get(k)[0]) dirs.push(parent.get(k)[1]);
+    return dirs.reverse();
+  }
+
+  function load(blocks, label) {
+    regs = blocks.map((g, ri) => {
+      const R = g.length, C = g[0].length, open = new Uint8Array(R * C);
+      const robots = [], shelters = [];
+      for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+        const ch = g[r][c], i = r * C + c;
+        if (ch === '#') continue;
+        open[i] = 1;
+        if (ch === '@') robots.push(i);
+        if (ch === 'S') shelters.push(i);
+      }
+      if (!robots.length) throw new Error(`Region ${ri + 1} has no robots.`);
+      // panes: the blocks between full rows and columns of crystals
+      const cuts = (len, full) => { const b = [-1]; for (let k = 0; k < len; k++) if (full(k)) b.push(k); b.push(len); return b; };
+      const rb = cuts(R, (r) => !g[r].includes('.') && !g[r].includes('@') && !g[r].includes('S'));
+      const cb = cuts(C, (c) => g.every((l) => l[c] === '#'));
+      const panes = [];
+      for (let a = 0; a + 1 < rb.length; a++) for (let b = 0; b + 1 < cb.length; b++) {
+        const r0 = rb[a] + 1, r1 = rb[a + 1] - 1, c0 = cb[b] + 1, c1 = cb[b + 1] - 1;
+        if (r1 < r0 || c1 < c0) continue;
+        let any = false;
+        for (let r = r0; r <= r1 && !any; r++) for (let c = c0; c <= c1; c++) if (open[r * C + c]) { any = true; break; }
+        if (any) panes.push({ r0, r1, c0, c1 });
+      }
+
+      // each robot alone in its walled-off area with one shelter, as Python asserts
+      const bots = robots.map((p) => {
+        const d = bfs(g, C, open, p);
+        const own = shelters.filter((s) => d[s] >= 0);
+        if (own.length !== 1 || robots.filter((q) => d[q] >= 0).length !== 1) throw new Error(`Region ${ri + 1}: expected one robot and one shelter per walled-off area.`);
+        const area = [];
+        for (let i = 0; i < R * C; i++) if (d[i] >= 0) area.push(i);
+        area.sort((x, y) => (x === p ? -1 : y === p ? 1 : x - y));   // local index 0 = start
+        return { start: p, shelter: own[0], area, home: bfs(g, C, open, own[0]) };
+      });
+      const toShelter = shelters.map((s) => bfs(g, C, open, s));
+      const v1 = assignment(robots, toShelter);
+
+      // Part 1 walk: each robot steps to a neighbour one closer to its shelter (first in STEPS order)
+      for (const b of bots) {
+        b.path = [b.start];
+        let at = b.start;
+        while (b.home[at] > 0) {
+          const r = Math.floor(at / C), c = at % C;
+          for (let d = 0; d < 4; d++) {
+            const r2 = r + DR[d], c2 = c + DC[d], j = r2 * C + c2;
+            if (r2 >= 0 && r2 < R && c2 >= 0 && c2 < C && open[j] && b.home[j] === b.home[at] - 1) { at = j; break; }
+          }
+          b.path.push(at);
+        }
+      }
+      const n1 = Math.max(...bots.map((b) => b.path.length - 1));
+
+      // Part 2
+      const areaN = bots.map((b) => b.area.length);
+      if (bots.length > 1) {
+        let big = 0;
+        for (let a = 0; a < bots.length; a++) for (let b2 = a + 1; b2 < bots.length; b2++) big = Math.max(big, areaN[a] * areaN[b2]);
+        if (big > 6e6) throw new Error(`Region ${ri + 1} is too big to search here.`);
+      }
+      const move = bots.map((b) => {
+        const loc = new Map(b.area.map((t, k) => [t, k])), m = new Int32Array(b.area.length * 4);
+        b.area.forEach((t, k) => {
+          const r = Math.floor(t / C), c = t % C;
+          for (let d = 0; d < 4; d++) {
+            const j = (r + DR[d]) * C + c + DC[d];
+            m[k * 4 + d] = r + DR[d] >= 0 && r + DR[d] < R && c + DC[d] >= 0 && c + DC[d] < C && loc.has(j) ? loc.get(j) : k;
+          }
+        });
+        return m;
+      });
+      const goal = bots.map((b) => b.area.indexOf(b.shelter));
+      const dirs = broadcast(bots.length, move, goal, areaN);
+      // positions after every instruction, and who could not move
+      const frames = [bots.map((b) => b.start)], stuck = [null];
+      let loc = new Int32Array(bots.length);
+      for (const d of dirs) {
+        const nx = loc.map((k, i) => move[i][k * 4 + d]);
+        stuck.push(bots.map((b, i) => nx[i] === loc[i]));
+        loc = nx;
+        frames.push(bots.map((b, i) => b.area[loc[i]]));
+      }
+      return { R, C, open, shelters, panes, bots, v1, n1, dirs, frames, stuck, v2: dirs.length };
+    });
+    p1 = regs.reduce((a, r) => a * BigInt(r.v1), 1n);
+    p2 = regs.reduce((a, r) => a * BigInt(r.v2), 1n);
+
+    // steps: every region of Part 1, then of Part 2; t = 0 shows a region before its first move
+    steps = [];
+    for (const part of [1, 2]) {
+      regs.forEach((r, ri) => {
+        const n = part === 1 ? r.n1 : r.v2;
+        for (let t = part === 1 && ri === 0 ? 1 : 0; t <= n; t++) steps.push({ part, ri, t, last: t === n });
+      });
+      if (part === 1) N1 = steps.length;
+    }
+    N = steps.length;
+    buildRows();
+    $('#sourceTxt').textContent = `Input: ${label} · ${regs.length} regions · ${regs.reduce((a, r) => a + r.bots.length, 0)} robots`;
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const base = document.createElement('canvas'), bx = base.getContext('2d');
+  let W = 0, H = 0, baseKey = '', cs = 4, sx = null, sy = null, wallCells = [];
+  let spr = null, sparks = [];
+
+  function makeGlow(rgb) {
+    const R = 24, c = document.createElement('canvas');
+    c.width = c.height = R * 2;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(R, R, 0, R, R, R);
+    gr.addColorStop(0, css(rgb, 0.75)); gr.addColorStop(0.4, css(rgb, 0.25)); gr.addColorStop(1, css(rgb, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, R * 2, R * 2);
+    return c;
+  }
+  function makeSpark() {
+    const R = 16, c = document.createElement('canvas');
+    c.width = c.height = R * 2;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.moveTo(R, 0); g.quadraticCurveTo(R, R, 2 * R, R); g.quadraticCurveTo(R, R, R, 2 * R);
+    g.quadraticCurveTo(R, R, 0, R); g.quadraticCurveTo(R, R, R, 0); g.fill();
+    return c;
+  }
+  // one time crystal per crystal tile, drawn once per cell size
+  function makeCrystal(s) {
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.max(2, Math.ceil(s));
+    const g = c.getContext('2d'), m = s / 2;
+    g.fillStyle = s >= 20 ? '#1d1636' : '#4a3486'; g.fillRect(0, 0, s, s);
+    if (s >= 20) {
+      const gr = g.createLinearGradient(0, 0, s, s);
+      gr.addColorStop(0, 'rgba(215,190,255,0.85)'); gr.addColorStop(0.5, 'rgba(150,100,240,0.55)'); gr.addColorStop(1, 'rgba(90,60,170,0.6)');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(m, s * 0.08); g.lineTo(s * 0.86, s * 0.38); g.lineTo(s * 0.7, s * 0.9); g.lineTo(s * 0.3, s * 0.9); g.lineTo(s * 0.14, s * 0.38);
+      g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.beginPath(); g.moveTo(m, s * 0.08); g.lineTo(s * 0.62, s * 0.4); g.lineTo(m, s * 0.9); g.lineTo(s * 0.38, s * 0.4); g.closePath(); g.fill();
+    } else {
+      g.fillStyle = 'rgba(200,170,255,0.35)'; g.fillRect(0, 0, s, Math.max(1, s * 0.25));
+    }
+    return c;
+  }
+
+  function layout() {
+    if (!regs.length) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(Math.round(cw * 0.66), 640);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = base.width = Math.round(cw * dpr);
+    H = cv.height = base.height = Math.round(ch * dpr);
+    if (!spr) spr = { gold: makeGlow(GOLD), spark: makeSpark() };
+    baseKey = '';
+  }
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+
+  // the panes of a region in the grid that gives the biggest tiles
+  function placePanes(rg) {
+    const P = rg.panes.length;
+    const ph = Math.max(...rg.panes.map((p) => p.r1 - p.r0 + 1)), pw = Math.max(...rg.panes.map((p) => p.c1 - p.c0 + 1));
+    const gap = 1.2, pad = 10 * dpr, top = Math.max(10, 12 * dpr) * 2.2;
+    let best = null;
+    for (let k = 1; k <= P; k++) {
+      const rows = Math.ceil(P / k);
+      const s = Math.min((W - 2 * pad) / (k * pw + (k - 1) * gap), (H - pad - top) / (rows * ph + (rows - 1) * gap));
+      if (!best || s > best.s + 1e-9) best = { k, rows, s };
+    }
+    const s = Math.min(best.s, 46 * dpr);
+    const tw = (best.k * pw + (best.k - 1) * gap) * s, th = (best.rows * ph + (best.rows - 1) * gap) * s;
+    const x0 = (W - tw) / 2, y0 = top + (H - pad - top - th) / 2;
+    const at = rg.panes.map((p, i) => {
+      const col = i % best.k, row = Math.floor(i / best.k);
+      const h = p.r1 - p.r0 + 1, w = p.c1 - p.c0 + 1;
+      return { x: x0 + col * (pw + gap) * s + ((pw - w) * s) / 2, y: y0 + row * (ph + gap) * s + ((ph - h) * s) / 2, w: w * s, h: h * s };
+    });
+    return { s, at };
+  }
+
+  function redrawBase(rg, part) {
+    const g = bx, { s, at } = placePanes(rg);
+    cs = s;
+    sx = new Float32Array(rg.R * rg.C); sy = new Float32Array(rg.R * rg.C);
+    g.clearRect(0, 0, W, H);
+    const crystal = makeCrystal(s);
+    wallCells = [];
+    rg.panes.forEach((p, k) => {
+      const a = at[k];
+      g.fillStyle = 'rgba(127,212,255,0.08)';
+      g.beginPath(); g.roundRect(a.x - s * 0.35, a.y - s * 0.35, a.w + s * 0.7, a.h + s * 0.7, s * 0.35); g.fill();
+      g.strokeStyle = css(part === 1 ? CRYS : ICE, 0.35); g.lineWidth = Math.max(1, dpr);
+      g.stroke();
+      for (let r = p.r0; r <= p.r1; r++) for (let c = p.c0; c <= p.c1; c++) {
+        const i = r * rg.C + c, x = a.x + (c - p.c0) * s, y = a.y + (r - p.r0) * s;
+        sx[i] = x + s / 2; sy[i] = y + s / 2;
+        if (rg.open[i]) { g.fillStyle = '#121a33'; g.fillRect(x, y, s + 0.5, s + 0.5); }
+        else { g.drawImage(crystal, x, y, s + 0.5, s + 0.5); wallCells.push(i); }
+      }
+    });
+    // shelters: a small dome
+    g.lineWidth = Math.max(1, s * 0.1); g.strokeStyle = css(GOLD, 0.85); g.fillStyle = css(GOLD, 0.12);
+    for (const sh of rg.shelters) {
+      const x = sx[sh], y = sy[sh], r = s * 0.34;
+      g.beginPath(); g.moveTo(x - r, y + r * 0.6); g.lineTo(x - r, y); g.arc(x, y, r, Math.PI, 0); g.lineTo(x + r, y + r * 0.6); g.closePath();
+      g.fill(); g.stroke();
+    }
+    sparks = [];
+  }
+
+  // ---------------- views ----------------
+  const view = (k) => (k <= 0 ? { part: 1, ri: 0, t: 0, last: false } : steps[k - 1]);
+  const posAt = (rg, part, t) => (part === 1 ? rg.bots.map((b) => b.path[Math.min(t, b.path.length - 1)]) : rg.frames[t]);
+  const hueOf = (i, n) => `hsl(${(i * 360) / n + 190},85%,64%)`;
+
+  // ---------------- stepping ----------------
+  function reset() { idx = 0; holdUntil = 0; baseKey = ''; viewKey = ''; lastKey = ''; sparks = []; }
+
+  function step(now, sp) {
+    if (sp > 0 && now < holdUntil) return;      // pause between regions (the Step button ignores it)
+    idx++;
+    const v = view(idx);
+    birth = now;
+    dur = sp > 0 ? Math.min(MOVE_MS, (0.85 * 1000) / sp) : MOVE_MS;
+    if (sp > 0) holdUntil = now + (v.t === 0 ? (A.rec ? REC_HOLD_IN : HOLD_IN) : v.last ? (A.rec ? REC_HOLD_OUT : HOLD_OUT) : 0);
+  }
+
+  function recStart(recDur) {
+    // each part's share of the clip, split over its regions by the square root of their lengths
+    const holdT = (REC_HOLD_IN + REC_HOLD_OUT) / 1000;
+    recSp = [1, 2].map((part) => {
+      const share = recDur * (part === 1 ? 0.4 : 0.6) - regs.length * holdT - REC_SLOW_N / REC_SLOW;
+      const len = regs.map((r) => (part === 1 ? r.n1 : r.v2));
+      const wsum = len.reduce((a, n) => a + Math.sqrt(n), 0);
+      return len.map((n) => Math.max(REC_SLOW, n / Math.max(0.4, (Math.max(2, share) * Math.sqrt(n)) / wsum)));
+    });
+    fastStart = 0; fastKey = '';
+  }
+  function recSpeed(now) {
+    if (now < holdUntil) return 30;            // keep stepping through the pause; step() ignores it
+    const v = view(idx);
+    if (v.ri === 0 && v.t < REC_SLOW_N) return REC_SLOW;
+    const key = `${v.part}|${v.ri}`, fast = recSp[v.part - 1][v.ri];
+    if (fastKey !== key) { fastKey = key; fastStart = now; }
+    if (v.ri !== 0) return fast;
+    const t = Math.min(1, (now - fastStart) / 1200);
+    return REC_SLOW + (fast - REC_SLOW) * t * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  const fmt = (n) => BigInt(n).toLocaleString('en-US');
+  const isFin = () => idx >= N && A.phase !== 'stream';
+
+  function buildRows() {
+    $('#regRows').innerHTML = regs.map((r, k) => `<tr id="rr${k}"><td>${k + 1}</td><td>${r.bots.length}</td><td></td><td></td></tr>`).join('');
+  }
+
+  let lastKey = '', lastChips = '';
+  function renderDom() {
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const v = view(idx), rg = regs[v.ri], n = rg.bots.length, fin = isFin();
+    const p1Done = (k) => idx >= N1 || (v.part === 1 && (k < v.ri || (k === v.ri && v.last)));
+    const p2Done = (k) => v.part === 2 && (k < v.ri || (k === v.ri && v.last));
+    const moves1 = (r, t) => r.bots.reduce((a, b) => a + Math.min(t, b.path.length - 1), 0);
+
+    $('#sBar').style.width = `${(100 * idx) / Math.max(1, N)}%`;
+    if (fin) { $('#sPhaseK').textContent = 'All regions'; $('#sPhase').innerHTML = `${regs.length} / ${regs.length}<small> regions, both parts</small> ★`; }
+    else if (v.part === 1) {
+      $('#sPhaseK').textContent = `Part 1 · region ${v.ri + 1} / ${regs.length}`;
+      $('#sPhase').innerHTML = `${fmt(moves1(rg, v.t))}<small> / ${fmt(rg.v1)} moves</small>`;
+    } else {
+      $('#sPhaseK').textContent = `Part 2 · region ${v.ri + 1} / ${regs.length}`;
+      $('#sPhase').innerHTML = `${fmt(v.t)}<small> / ${fmt(rg.v2)} broadcasts</small>`;
+    }
+    let a1 = 1n, a2 = 1n, any1 = false, any2 = false;
+    regs.forEach((r, k) => { if (p1Done(k)) { a1 *= BigInt(r.v1); any1 = true; } if (p2Done(k)) { a2 *= BigInt(r.v2); any2 = true; } });
+    $('#sP1').innerHTML = any1 ? fmt(a1) : '<span class="q">?</span>';
+    $('#sP2').innerHTML = any2 ? fmt(a2) : '<span class="q">?</span>';
+
+    regs.forEach((r, k) => {
+      const tr = $(`#rr${k}`), td = tr.children;
+      tr.classList.toggle('cur', !fin && v.ri === k);
+      if (p1Done(k)) { td[2].textContent = fmt(r.v1); td[2].className = 'g'; }
+      else if (v.part === 1 && v.ri === k) { td[2].textContent = fmt(moves1(r, v.t)); td[2].className = 'run'; }
+      else { td[2].textContent = '·'; td[2].className = ''; }
+      if (p2Done(k)) { td[3].textContent = fmt(r.v2); td[3].className = 'i'; }
+      else if (v.part === 2 && v.ri === k) { td[3].textContent = fmt(v.t); td[3].className = 'run'; }
+      else { td[3].textContent = '·'; td[3].className = ''; }
+    });
+
+    // robots: moves sent (Part 1) or distance left to the shelter (Part 2)
+    const pos = posAt(rg, v.part, v.t);
+    const chips = rg.bots.map((b, i) => {
+      const home = pos[i] === b.shelter;
+      const txt = v.part === 1 ? `${Math.min(v.t, b.path.length - 1)}/${b.path.length - 1}` : home ? '' : `${b.home[pos[i]]} away`;
+      return `<div class="chip${home ? ' home' : ''}"><i style="--c:${hueOf(i, n)}"></i>${home ? '⌂ ' : ''}${txt}</div>`;
+    }).join('');
+    if (chips !== lastChips) { $('#chips').innerHTML = chips; lastChips = chips; }
+    const sheltered = pos.filter((p, i) => p === rg.bots[i].shelter).length;
+
+    if (v.part === 2) {
+      const w = 22, from = Math.max(0, Math.min(v.t - 8, rg.v2 - w));
+      let s = '';
+      for (let k = from; k < Math.min(rg.v2, from + w); k++) s += `<span class="${k < v.t - 1 ? 'past' : k === v.t - 1 ? 'now' : ''}">${ARROW[rg.dirs[k]]}</span>`;
+      $('#tape').innerHTML = s;
+      $('#botsTitle').textContent = '📡 Broadcast';
+    } else { $('#tape').innerHTML = ''; $('#botsTitle').textContent = '🤖 Robots'; }
+
+    const cap = $('#cap');
+    if (fin) {
+      cap.innerHTML = `<span class="g">Every robot is in its shelter.</span> ${fmt(regs.reduce((a, r) => a + r.v1, 0))} single moves, `
+        + `or just <span class="i">${fmt(regs.reduce((a, r) => a + r.v2, 0))} broadcasts</span>, over ${regs.length} regions.`;
+    } else if (v.part === 1) {
+      cap.innerHTML = v.t === 0 && idx === 0
+        ? `Region 1: ${n} robots, each in its own maze. Part 1 instructs one robot at a time, so each walks its shortest path. Press Play.`
+        : v.last ? `<span class="g">Region ${v.ri + 1}: ${fmt(rg.v1)} moves</span>, the sum of ${n} shortest paths.`
+          : `Region ${v.ri + 1}: every move is its own instruction; the ${n} robots are shown walking side by side.`;
+    } else {
+      const d = v.t ? rg.dirs[v.t - 1] : -1, blocked = v.t ? rg.stuck[v.t].filter(Boolean).length : 0;
+      cap.innerHTML = v.t === 0
+        ? `Region ${v.ri + 1}, broadcast: one instruction moves every robot that can. The A* tape is <span class="i">${rg.v2}</span> long.`
+        : `Instruction <b>${v.t}</b> ${ARROW[d]}: ${n - blocked} moved, ${blocked} blocked by crystals. `
+          + (v.last ? `<span class="g">All ${n} sheltered at once.</span>` : `<span class="g">${sheltered}</span> / ${n} sheltered.`);
+    }
+  }
+
+  // ---------------- drawing ----------------
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+
+  function drawMap(now, dt) {
+    const v = view(idx), rg = regs[v.ri], n = rg.bots.length;
+    const key = `${v.part}|${v.ri}|${W}|${H}`;
+    if (key !== baseKey) { redrawBase(rg, v.part); baseKey = key; }
+    if (`${v.part}|${v.ri}` !== viewKey) { viewKey = `${v.part}|${v.ri}`; viewAt = now; }
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = FADE_MS ? clamp01((now - viewAt) / FADE_MS) : 1;
+    ctx.drawImage(base, 0, 0);
+
+    // sparkles on the crystals
+    if (!reduceMotion && wallCells.length) {
+      if (Math.random() < dt * 14) sparks.push({ i: wallCells[Math.floor(Math.random() * wallCells.length)], t0: now, life: 500 + Math.random() * 600 });
+      sparks = sparks.filter((s) => now - s.t0 < s.life);
+      for (const s of sparks) {
+        const t = (now - s.t0) / s.life, a = Math.sin(Math.PI * t), sz = cs * (0.5 + 0.6 * a);
+        ctx.globalAlpha = a * 0.9;
+        ctx.drawImage(spr.spark, sx[s.i] - sz / 2 + cs * 0.15, sy[s.i] - sz / 2 - cs * 0.15, sz, sz);
+      }
+      ctx.globalAlpha = FADE_MS ? clamp01((now - viewAt) / FADE_MS) : 1;
+    }
+
+    const pos = posAt(rg, v.part, v.t);
+    const sameView = v.t > 0;
+    const prev = sameView ? posAt(rg, v.part, v.t - 1) : pos;
+    const p = dur > 0 ? clamp01((now - birth) / dur) : 1, e = 1 - (1 - p) * (1 - p);
+    const X = (i) => sx[prev[i]] + (sx[pos[i]] - sx[prev[i]]) * e, Y = (i) => sy[prev[i]] + (sy[pos[i]] - sy[prev[i]]) * e;
+
+    // trails
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.5 * dpr, cs * 0.22);
+    for (let i = 0; i < n; i++) {
+      const tr = new Path2D(), upto = v.part === 1 ? Math.min(v.t, rg.bots[i].path.length - 1) : v.t;
+      const at = (k) => (v.part === 1 ? rg.bots[i].path[k] : rg.frames[k][i]);
+      tr.moveTo(sx[at(0)], sy[at(0)]);
+      for (let k = 1; k < upto; k++) tr.lineTo(sx[at(k)], sy[at(k)]);
+      tr.lineTo(X(i), Y(i));
+      ctx.strokeStyle = hueOf(i, n).replace('hsl', 'hsla').replace(')', ',0.45)');
+      ctx.stroke(tr);
+    }
+    // sheltered robots light their shelter
+    for (let i = 0; i < n; i++) {
+      if (pos[i] !== rg.bots[i].shelter) continue;
+      const sz = Math.max(cs * 3.4, 22 * dpr);
+      ctx.drawImage(spr.gold, sx[pos[i]] - sz / 2, sy[pos[i]] - sz / 2, sz, sz);
+    }
+    // Part 2: robots that could not take the step bump against the crystals
+    if (v.part === 2 && v.t > 0 && p < 1 && dur >= 60) {
+      const d = rg.dirs[v.t - 1];
+      ctx.strokeStyle = css(ICE, 0.9 * (1 - p)); ctx.lineWidth = Math.max(1, cs * 0.12);
+      for (let i = 0; i < n; i++) {
+        if (!rg.stuck[v.t][i] || pos[i] === rg.bots[i].shelter) continue;
+        const x = sx[pos[i]] + DC[d] * cs * 0.5, y = sy[pos[i]] + DR[d] * cs * 0.5, r = cs * (0.25 + 0.3 * p);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    // robots
+    for (let i = 0; i < n; i++) {
+      const x = X(i), y = Y(i), r = Math.max(cs * 0.36, 3.2 * dpr), home = pos[i] === rg.bots[i].shelter && p >= 1;
+      ctx.fillStyle = hueOf(i, n);
+      ctx.shadowColor = home ? css(GOLD) : hueOf(i, n); ctx.shadowBlur = Math.max(cs * 0.5, 6 * dpr);
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      if (cs >= 7) {
+        ctx.fillStyle = '#0f0f23';
+        ctx.beginPath(); ctx.arc(x - r * 0.38, y - r * 0.12, r * 0.18, 0, Math.PI * 2); ctx.arc(x + r * 0.38, y - r * 0.12, r * 0.18, 0, Math.PI * 2); ctx.fill();
+      }
+      if (home) { ctx.strokeStyle = css(GOLD); ctx.lineWidth = Math.max(1, cs * 0.08); ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+
+    // label
+    const fs = Math.max(10, 12 * dpr);
+    ctx.font = `400 ${Math.round(fs)}px "Source Code Pro", ui-monospace, monospace`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    const lbl = `Part ${v.part} · region ${v.ri + 1} · ${rg.R}×${rg.C}`, lw = ctx.measureText(lbl).width;
+    ctx.fillStyle = 'rgba(10,10,28,0.75)'; ctx.fillRect(0, 0, lw + fs, fs * 1.5);
+    ctx.fillStyle = v.part === 1 ? css(GOLD, 0.85) : css(ICE, 0.9); ctx.fillText(lbl, fs * 0.5, fs * 0.25);
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    return [
+      { terms: regs.map((r) => `${fmt(r.v1)}<small>(${r.bots.length} bots)</small>`), sep: '×', value: p1 },
+      { terms: regs.map((r) => `${fmt(r.v2)}<small>(${r.bots.length} bots)</small>`), sep: '×', value: p2 },
+    ];
+  }
+
+  AoC.start({
+    day: 10,
+    parse,
+    load,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    step,
+    stepSpeed: -1,
+    skip: () => { idx = N; dur = 0; },
+    frame: (now, dt) => { if (!regs.length) return; renderDom(); if (W) drawMap(now, dt); },
+    speed: (v) => { const sp = 2 * Math.pow(100, v / 100); return [sp, `${sp < 10 ? sp.toFixed(1) : Math.round(sp)} moves / s`]; },
+    recStart,
+    recSpeed,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  Every robot sheltered, the time crystals are safe. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

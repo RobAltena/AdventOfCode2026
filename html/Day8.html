@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 8 Word Pass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+  .sub .l { color: var(--lava); }
+  .sub .m { color: var(--mint); }
+
+  /* ---------- panels & controls ---------- */
+  :root { --lava: #ff8a4d; --mint: #3ddc6a; }
+  .speed output { color: var(--text); min-width: 9.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat .v .q { color: #44446a; text-shadow: none; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); letter-spacing: .04em; }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); letter-spacing: .04em; }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mint), var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .zoom h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .log h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .zoom { display: flex; flex-direction: column; min-height: 0; }
+  .zoom-box { position: relative; aspect-ratio: 2 / 1.25; }
+  #zoom { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .zoom .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 6em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .cap b { color: var(--text); font-weight: 400; }
+  .cap .g { color: var(--gold); }
+  .cap .i { color: var(--ice); }
+  .cap .l { color: var(--lava); }
+  .cap .m { color: var(--mint); }
+  .log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .2em; font-size: .78em; min-height: 13.5em; align-content: start; }
+  .log li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6em; align-items: baseline; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .log li .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log li .t b { color: var(--text); font-weight: 400; }
+  .log li .tag { white-space: nowrap; color: #6a6a8e; }
+  .log li.top .t, .log li.top .t b { color: var(--bright); }
+  .log li .tag.g { color: var(--gold); }
+  .log li .tag.i { color: var(--ice); }
+  .log li .tag.m { color: var(--mint); }
+  .log li.more { color: #55557a; }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; margin-left: .3ch; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .zoom { flex: 1; min-height: 45%; }
+  body.rec .zoom-box { aspect-ratio: auto; flex: 1; min-height: 0; }
+  body.rec.tall .zoom, body.rec.wide .zoom { min-height: 0; }
+  body.rec.tall .zoom-box { min-height: 7em; }
+  body.rec .zoom .cap { min-height: 4.6em; }
+  body.rec .side .note { display: none; }
+  body.rec .log ol { min-height: 0; gap: .1em; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 8: Word Pass. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/8/input" target="_blank" rel="noopener">adventofcode.com/2026/day/8/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day8.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day8.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (Seed: abcde / Password start: 60 / Password length: 8)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Take the next extension step (Part 1) or the next hop back (Part 2)">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="50" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Growing
+          <select id="recDur">
+            <option value="18">18 s</option>
+            <option value="23" selected>23 s</option>
+            <option value="28">28 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 8: Word Pass ---</span><span class="credit">solved in Python: grow the string, then walk letters back</span></h1>
+        <p class="sub">The <span class="g">seed</span> grows one step at a time: step <b>N</b> copies the <span class="l">N letters</span> from letter N on,
+          reversed, to the end. Stack each step's copy as a row and the string grows into a <span class="m">tree</span>. Part 1 grows it until the
+          password fits. Part 2's password starts 10<sup>14</sup> letters in, far too long to build, so each letter is
+          <span class="i">walked back</span>: a letter in step k's copy is a mirror of one near letter 2k, so every hop shrinks the position to
+          about its square root until it lands in the seed.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">String</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k">Password</div><div class="v" id="sP1">?</div></div>
+        <div class="stat p2"><div class="k">Password + 10<sup>14</sup></div><div class="v" id="sP2">?</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="The string as a tree: the seed on top and each step's reversed copy as a row below it. Part 1 grows the rows and boxes the password; Part 2 traces each password letter's hops back up to the seed"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel zoom"><h2 id="chartTitle">🔁 Copy &amp; reverse</h2>
+            <div class="zoom-box" id="zoomBox"><canvas id="zoom" aria-label="Part 1: the letters the current step copies and where they land, reversed; Part 2: each letter's position on a log scale, hop by hop"></canvas></div>
+            <div class="cap" id="zoomCap">Press Play to start growing.</div></div>
+          <div class="panel log"><h2 id="logTitle">🎄 Steps, newest first</h2><ol id="logList"></ol>
+            <div class="note" id="logNote">Each step adds as many letters as its number.</div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>The password</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>The password, 10<sup>14</sup> letters later</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>password</code> (step N appends <code>reversed(s[N-1:2N-1])</code> until the string holds the password) and <code>letter</code>
+    (a letter past the seed lies in step k's copy, where <code>k(k-1)/2 ≤ p − len(seed)</code> found with an integer square root, at offset j, so it equals letter
+    <code>2k−2−j</code>; repeat until it is in the seed), with positions as BigInt.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], LAVA = [255, 138, 77], MINT = [61, 220, 106], TREE = [46, 170, 80], WHITE = [255, 255, 255];
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const SHIFT = 100000000000000n;
+  const FLY = reduceMotion ? 0 : 650;   // longest flight of a copied letter / a hop
+  const SHOW_MS = 2000;
+
+  // ---------------- state ----------------
+  let seed = '', start = 0, plen = 0;     // the input
+  let s = [];                             // Part 1's final string
+  let N1 = 0, L0 = 0, LEN = 0;            // Part 1 steps, seed length, final length
+  let rowStart = [];                      // 0-based position where row k starts (row 0 = seed)
+  let pw1 = '', pw2 = '';
+  let hops = [], H = 0, letterEnd = [];   // Part 2: flattened hops; hops done when letter i is known
+  let start2 = 0n, maxHops = 1;
+  let N = 0, idx = 0, birth = null, dur = null;
+  let recFast1 = 0, recFast2 = 0, fastStart = 0, fastPart = 0;
+  const REC_SLOW = 1.4, REC_SLOW_N = 3;
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const kv = {};
+    for (const line of text.trim().split(/\r?\n/)) {
+      const m = /^\s*([^:]+?)\s*:\s*(\S+)\s*$/.exec(line);
+      if (m) kv[m[1].toLowerCase()] = m[2];
+    }
+    const sd = kv.seed, st = kv['password start'], ln = kv['password length'];
+    if (!sd || !st || !ln) throw new Error('Expected three lines: "Seed: …", "Password start: …" and "Password length: …".');
+    if (!/^\d+$/.test(st) || !/^\d+$/.test(ln) || +st < 1 || +ln < 1) throw new Error('Password start and length must be positive whole numbers.');
+    if (+st + +ln > 200000) throw new Error('That password start is too far in to grow the string here.');
+    return { seed: sd, start: +st, len: +ln };
+  }
+
+  // ---------------- Part 1 (mirrors password) ----------------
+  function grow() {
+    s = [...seed];
+    let n = 0;
+    while (s.length < start - 1 + plen) {
+      n++;
+      s.push(...s.slice(n - 1, 2 * n - 1).reverse());
+    }
+    N1 = n; LEN = s.length;
+    rowStart = [0];
+    for (let k = 1; k <= N1 + 1; k++) rowStart.push(L0 + ((k - 1) * k) / 2);
+    pw1 = s.slice(start - 1, start - 1 + plen).join('');
+  }
+  const lenAfter = (k) => L0 + (k * (k + 1)) / 2;
+
+  // ---------------- Part 2 (mirrors letter, with BigInt) ----------------
+  function isqrt(n) {
+    if (n < 2n) return n;
+    let x = 1n << BigInt((n.toString(2).length >> 1) + 1), y = (x + n / x) >> 1n;
+    while (y < x) { x = y; y = (x + n / x) >> 1n; }
+    return x;
+  }
+  function walk() {
+    hops = []; letterEnd = [];
+    const L = BigInt(L0);
+    start2 = BigInt(start) + SHIFT;
+    let out = '';
+    maxHops = 1;
+    for (let i = 0; i < plen; i++) {
+      let p = start2 - 1n + BigInt(i), c = 0;
+      while (p >= L) {
+        const d = p - L;
+        const k = (1n + isqrt(1n + 8n * d)) / 2n;  // largest k with (k-1)k/2 <= d
+        const j = d - ((k - 1n) * k) / 2n;           // offset inside step k's block
+        const q = 2n * k - 2n - j;
+        hops.push({ li: i, n: c, from: p, k, j, to: q, fromN: Number(p), toN: Number(q) });
+        p = q; c++;
+      }
+      maxHops = Math.max(maxHops, c);
+      out += seed[Number(p)];
+      letterEnd.push(hops.length);
+    }
+    H = hops.length;
+    pw2 = out;
+  }
+
+  function setData(d, label) {
+    seed = d.seed; start = d.start; plen = d.len; L0 = seed.length;
+    grow();
+    walk();
+    N = N1 + H;
+    let maxRow = 0;
+    for (const h of hops) if (h.toN < LEN) maxRow = Math.max(maxRow, rowOf(h.toN));
+    R2 = Math.max(RMIN, maxRow + 4);
+    birth = new Float64Array(N);
+    dur = new Float64Array(N);
+    $('#sourceTxt').textContent = `Input: ${label} · seed ${seed} · password ${plen} letters from letter ${start}`;
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  let W = 0, H2 = 0, ZW = 0, ZH = 0, labelFs = 12, cell = 10, ox = 0, oy = 0, top = 30;
+  let glyphs = new Map();
+  let dotSpr = {};
+  const GS = 40; // glyph sprite size; sprites are drawn scaled to the current cell
+
+  function font(pxs, weight = 400) { return `${weight} ${Math.round(pxs)}px "Source Code Pro", ui-monospace, monospace`; }
+  // a letter pre-rendered in one colour, with a soft glow for the bright ones
+  function glyph(ch, rgb, glow) {
+    const key = `${ch}|${rgb}|${glow}`;
+    let g = glyphs.get(key);
+    if (g) return g;
+    const unit = GS / 1.4;
+    g = document.createElement('canvas');
+    g.width = g.height = GS;
+    const c = g.getContext('2d');
+    c.font = font(unit * 0.92, 700);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (glow) { c.shadowColor = css(rgb, 0.9); c.shadowBlur = unit * 0.3; }
+    c.fillStyle = css(rgb);
+    c.fillText(ch, GS / 2, GS / 2 + unit * 0.05);
+    glyphs.set(key, g);
+    return g;
+  }
+  function makeDot(rgb) {
+    const R = 24, c = document.createElement('canvas');
+    c.width = c.height = R * 2;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(R, R, 0, R, R, R);
+    gr.addColorStop(0, css(rgb, 0.55)); gr.addColorStop(0.45, css(rgb, 0.22)); gr.addColorStop(1, css(rgb, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, R * 2, R * 2);
+    return c;
+  }
+
+  // The tree: row 0 is the seed, row k (1..N1) is step k's reversed copy, each row centred.
+  // A camera keeps the top of the tree in view and fits camR rows: Part 1 zooms out as rows are added,
+  // Part 2 zooms in on the rows its hops land in.
+  const RMIN = 12, TRUNK = 3;
+  let camR = null, R2 = RMIN;
+  function layout() {
+    if (!N && !N1) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(Math.round(cw * 0.95), 760);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = Math.round(cw * dpr);
+    H2 = cv.height = Math.round(ch * dpr);
+    labelFs = Math.max(10, parseFloat(getComputedStyle($('.side')).fontSize) * 1.05) * dpr;
+    top = labelFs * 2.4;
+    if (!dotSpr.ice) dotSpr = { ice: makeDot(ICE), gold: makeDot(GOLD) };
+    layoutZoom();
+  }
+  const inP2 = () => idx > N1 || (idx >= N && A.phase !== 'stream' && H > 0);
+  const camTarget = () => (inP2() ? R2 : Math.max(RMIN, Math.min(idx, N1) + 1 + TRUNK));
+  function camera(dt) {
+    const t = camTarget();
+    camR = camR === null || reduceMotion ? t : camR + (t - camR) * (1 - Math.exp(-dt * 2.6));
+    const cols = Math.max(L0, camR - TRUNK) + 2;
+    cell = Math.max(1.5, Math.min(W / cols, (H2 - top) / camR));
+    ox = W / 2;
+    oy = top + cell * 0.6;
+  }
+  function layoutZoom() {
+    const zb = $('#zoomBox');
+    const w = zb.clientWidth, h = zb.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    ZW = zc.width = Math.round(w * dpr);
+    ZH = zc.height = Math.round(h * dpr);
+  }
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layoutZoom()).observe($('#zoomBox'));
+
+  // position (0-based, inside the grown string) -> row, column, centre on the canvas
+  function rowOf(p) {
+    if (p < L0) return 0;
+    const d = p - L0;
+    let k = Math.floor((1 + Math.sqrt(1 + 8 * d)) / 2);  // largest k with (k-1)k/2 <= d
+    while (((k - 1) * k) / 2 > d) k--;
+    while ((k * (k + 1)) / 2 <= d) k++;
+    return k;
+  }
+  function at(p) {
+    const r = rowOf(p), n = r === 0 ? L0 : r, c = p - rowStart[r];
+    return [ox + (c - (n - 1) / 2) * cell, oy + r * cell];
+  }
+
+  // ---------------- stepping ----------------
+  // Steps 0..N1-1 grow the string; steps N1..N-1 are Part 2's hops.
+  const p2Step = () => idx - N1 - 1; // the last hop taken, -1 before Part 2
+  function reset() { idx = 0; lastKey = ''; camR = null; }
+
+  function recStart(recDur) {
+    const slow = REC_SLOW_N / REC_SLOW, ramp = 0.75;
+    recFast1 = Math.max(REC_SLOW, (N1 - REC_SLOW_N) / Math.max(1.5, recDur * 0.42 - slow - ramp));
+    recFast2 = Math.max(REC_SLOW, (H - REC_SLOW_N) / Math.max(2, recDur * 0.58 - slow - ramp));
+    fastStart = 0; fastPart = 0;
+  }
+  function recSpeedAt(now) {
+    const part = idx < N1 ? 1 : 2, k = part === 1 ? idx : idx - N1;
+    if (k < REC_SLOW_N) return REC_SLOW;
+    if (fastPart !== part) { fastPart = part; fastStart = now; }
+    const t = Math.min(1, (now - fastStart) / 1500);
+    const fast = part === 1 ? recFast1 : recFast2;
+    return REC_SLOW + (fast - REC_SLOW) * t * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const fmt = (n) => BigInt(n).toLocaleString('en-US');
+  const compact = (n) => { n = Number(n); return n < 1e4 ? `${n}` : n < 1e6 ? `${(n / 1e3).toFixed(1)}k` : n < 1e9 ? `${(n / 1e6).toFixed(1)}M` : n < 1e12 ? `${(n / 1e9).toFixed(1)}B` : `${(n / 1e12).toFixed(1)}T`; };
+  const ord = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  const clip = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+  const hopsDone = () => Math.max(0, idx - N1);
+  const lettersKnown2 = () => { const h = hopsDone(); let c = 0; while (c < plen && letterEnd[c] <= h) c++; return c; };
+
+  let lastKey = '';
+  function renderDom() {
+    const k = Math.min(idx, N1), j = p2Step();
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const fin = idx >= N && A.phase !== 'stream';
+    const len = lenAfter(k);
+
+    $('#sBar').style.width = `${(100 * idx) / Math.max(1, N)}%`;
+    const p1 = [...pw1].map((c, i) => (start - 1 + i < len ? esc(c) : '<span class="q">·</span>')).join('');
+    $('#sP1').innerHTML = p1;
+    const kn = lettersKnown2();
+    $('#sP2').innerHTML = [...pw2].map((c, i) => (i < kn ? esc(c) : '<span class="q">·</span>')).join('');
+    if (fin) { $('#sPhaseK').textContent = 'Walked back'; $('#sPhase').innerHTML = `${H}<small> hops · ${plen} letters</small> ★`; }
+    else if (j < 0) { $('#sPhaseK').textContent = `Part 1 · step ${k} / ${N1}`; $('#sPhase').innerHTML = `${fmt(len)}<small> letters</small>`; }
+    else {
+      const h = hops[j];
+      $('#sPhaseK').textContent = `Part 2 · hop ${j + 1} / ${H}`;
+      $('#sPhase').innerHTML = `#${compact(h.toN + 1)}<small> · letter ${h.li + 1}/${plen}</small>`;
+    }
+
+    const cap = $('#zoomCap'), list = $('#logList');
+    if (j < 0) {
+      $('#chartTitle').textContent = k ? `🔁 Step ${k}: copy & reverse` : '🌱 The seed';
+      $('#logTitle').textContent = '🎄 Steps, newest first';
+      $('#logNote').textContent = 'Each step adds as many letters as its number.';
+      if (k === 0) {
+        cap.innerHTML = `The seed <span class="g">${esc(seed)}</span> is the top of the tree. Press Play to grow it to the ${fmt(start - 1 + plen)} letters the password needs.`;
+        list.innerHTML = `<li class="top"><span class="t"><b>seed ${esc(seed)}</b></span><span class="tag g">${L0} letters</span></li>`;
+      } else {
+        cap.innerHTML = `Step <b>${k}</b> copies the <span class="l">${k} letter${k > 1 ? 's' : ''}</span> from letter ${k} on, `
+          + `reversed, to the end: <b>${fmt(len)}</b> letters.`
+          + (k >= N1 ? `<br><span class="g">Letters ${fmt(start)}–${fmt(start + plen - 1)} are the password.</span>` : '');
+        const rows = [];
+        for (let i = k; i >= Math.max(1, k - 8); i--) {
+          const t = s.slice(i - 1, 2 * i - 1).reverse().join('');
+          rows.push(`<li class="${i === k ? 'top' : ''}"><span class="t">step ${i}: <b>${esc(clip(t, 18))}</b></span><span class="tag m">→ ${fmt(lenAfter(i))}</span></li>`);
+        }
+        list.innerHTML = rows.join('');
+      }
+      return;
+    }
+    const h = hops[j];
+    $('#chartTitle').textContent = '📉 Walking back (log scale)';
+    $('#logTitle').textContent = `🔁 Letter ${h.li + 1}, hop by hop`;
+    $('#logNote').textContent = 'Letter numbers count from 1, as in the puzzle. "step" is the copy that holds the letter.';
+    const landed = h.toN < L0;
+    cap.innerHTML = `Letter <b>${fmt(h.from + 1n)}</b> is the ${ord(Number(h.j) + 1)} letter of step <b>${fmt(h.k)}</b>'s copy, `
+      + `so it mirrors letter <span class="i">${fmt(h.to + 1n)}</span>`
+      + (landed ? `, in the seed: <span class="g">${esc(seed[h.toN])}</span>.` : '.')
+      + (fin || j >= H - 1 ? `<br><span class="g">All ${plen} letters walked back.</span>` : '');
+    const rows = [];
+    let i0 = j; while (i0 > 0 && hops[i0 - 1].li === h.li) i0--;
+    for (let i = j; i >= i0; i--) {
+      const q = hops[i];
+      rows.push(`<li class="${i === j ? 'top' : ''}"><span class="t">${compact(q.fromN + 1)} → <b>${compact(q.toN + 1)}</b></span>`
+        + `<span class="tag ${q.toN < L0 ? 'g' : 'i'}">${q.toN < L0 ? `seed ${esc(seed[q.toN])}` : `step ${compact(q.k)}`}</span></li>`);
+    }
+    if (h.li > 0) rows.push(`<li class="more"><span class="t">letters 1–${h.li}: ${esc(pw2.slice(0, h.li))}</span><span class="tag g">★</span></li>`);
+    list.innerHTML = rows.join('');
+  }
+
+  // ---------------- drawing ----------------
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const prog = (i, now) => (dur[i] > 0 ? clamp01((now - birth[i]) / dur[i]) : 1);
+
+  function label(g, text, x, y, color = '#8a8aa6', align = 'left') {
+    g.font = font(labelFs);
+    g.textAlign = align; g.textBaseline = 'alphabetic';
+    g.fillStyle = color;
+    g.fillText(text, x, y);
+  }
+  function put(ch, x, y, rgb, glow = false, scale = 1) {
+    const gl = glyph(ch, rgb, glow), sz = cell * 1.4 * scale;
+    ctx.drawImage(gl, x - sz / 2, y - sz / 2, sz, sz);
+  }
+  function box(g, x0, y0, x1, y1, col, w, fill) {
+    const r = Math.min(cell * 0.25, 6 * dpr);
+    g.beginPath();
+    g.roundRect(x0, y0, x1 - x0, y1 - y0, r);
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (col) { g.strokeStyle = col; g.lineWidth = w; g.stroke(); }
+  }
+  // a box around positions a..b (0-based, inclusive), split per row
+  function spanBox(a, b, col, w, fill) {
+    let p = a;
+    while (p <= b) {
+      const r = rowOf(p), end = Math.min(b, (r === 0 ? L0 : rowStart[r] + r) - 1);
+      const [x0, y] = at(p), [x1] = at(end);
+      box(ctx, x0 - cell * 0.5, y - cell * 0.55, x1 + cell * 0.5, y + cell * 0.55, col, w, fill);
+      p = end + 1;
+    }
+  }
+  function arc(g, x0, y0, x1, y1, bend, col, w, t = 1) {
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, dx = x1 - x0, dy = y1 - y0;
+    const cx = mx - dy * bend, cy = my + dx * bend;
+    g.strokeStyle = col; g.lineWidth = w;
+    g.beginPath(); g.moveTo(x0, y0);
+    const n = 24;
+    for (let i = 1; i <= n * t; i++) {
+      const u = i / n;
+      g.lineTo((1 - u) * (1 - u) * x0 + 2 * u * (1 - u) * cx + u * u * x1, (1 - u) * (1 - u) * y0 + 2 * u * (1 - u) * cy + u * u * y1);
+    }
+    g.stroke();
+  }
+
+  function drawTree(now, dt) {
+    camera(dt);
+    ctx.clearRect(0, 0, W, H2);
+    const k = Math.min(idx, N1), j = p2Step(), ended = A.phase !== 'stream';
+    const p2 = j >= 0 || (ended && idx >= N);
+    const fl = k > 0 && !p2 ? prog(k - 1, now) : 1;           // the newest row's letters in flight
+    const shown = fl < 1 ? lenAfter(k - 1) : lenAfter(k);   // letters settled in place
+    const big = cell >= 6 * dpr;                              // letters, or just dots
+
+    // trunk
+    const ty = oy + (N1 + 0.9) * cell;
+    ctx.fillStyle = 'rgba(120,72,40,0.85)';
+    ctx.fillRect(ox - cell * 2.2, ty, cell * 4.4, cell * 2.2);
+    ctx.fillStyle = 'rgba(70,40,22,0.9)';
+    ctx.fillRect(ox - cell * 3.2, ty + cell * 2.2, cell * 6.4, cell * 0.5);
+
+    // Part 1 highlights: the letters being copied, then the password
+    if (!p2 && k > 0 && fl < 1) spanBox(k - 1, 2 * k - 2, null, 0, css(LAVA, 0.22 * (1 - fl * 0.6)));
+    if (k >= N1 && N1 > 0) spanBox(start - 1, start + plen - 2, css(GOLD, p2 ? 0.55 : 0.95), Math.max(1.5, 1.6 * dpr), css(GOLD, p2 ? 0.06 : 0.14));
+
+    // settled letters
+    const dimA = p2 ? 0.38 : 1;
+    const lastRow = Math.ceil((H2 - oy) / cell) + 1;
+    for (let p = 0, stop = Math.min(shown, rowStart[Math.min(lastRow, N1 + 1)] ?? shown); p < stop; p++) {
+      const [x, y] = at(p);
+      const r = rowOf(p);
+      const src = !p2 && k > 0 && fl < 1 && p >= k - 1 && p <= 2 * k - 2;
+      const inPw = k >= N1 && p >= start - 1 && p < start - 1 + plen;
+      const rgb = r === 0 ? GOLD : src ? LAVA : inPw ? GOLD : TREE;
+      if (big) { ctx.globalAlpha = r === 0 || inPw ? Math.max(dimA, 0.7) : dimA; put(s[p], x, y, rgb, r === 0 || src || inPw); }
+      else { ctx.globalAlpha = dimA; ctx.fillStyle = css(rgb); ctx.fillRect(x - cell * 0.4, y - cell * 0.4, cell * 0.8, cell * 0.8); }
+    }
+    ctx.globalAlpha = 1;
+
+    // the newest row, its letters flying in reversed: offset jj comes from position 2k-2-jj
+    if (!p2 && k > 0 && fl < 1) {
+      const base = lenAfter(k - 1);
+      for (let jj = 0; jj < k; jj++) {
+        const from = 2 * k - 2 - jj, to = base + jj;
+        const lag = k > 1 ? (jj / (k - 1)) * 0.35 : 0;
+        const u = ease(clamp01((fl - lag) / 0.65));
+        const [x0, y0] = at(from), [x1, y1] = at(to);
+        const x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u - Math.sin(u * Math.PI) * Math.min(cell * 3, Math.max(0, Math.min(y0, y1) - top));
+        if (big) put(s[from], x, y, u < 1 ? WHITE : TREE, true);
+        else { ctx.fillStyle = css(WHITE); ctx.fillRect(x - cell * 0.4, y - cell * 0.4, cell * 0.8, cell * 0.8); }
+      }
+    }
+
+    const lw = Math.max(1.5, 1.4 * dpr);
+    if (!p2) {
+      label(ctx, k === 0 ? `seed ${seed} · ${L0} letters` : `step ${k} of ${N1} · ${fmt(lenAfter(k))} letters`, labelFs * 0.5, labelFs * 1.6);
+      if (k >= N1 && N1 > 0) label(ctx, `★ ${pw1}`, W - labelFs * 0.5, labelFs * 1.6, css(GOLD), 'right');
+      return;
+    }
+
+    // Part 2: hops that land inside the tree, for every letter walked so far
+    const nh = ended && idx >= N ? H : j + 1;
+    const cur = nh > 0 ? hops[nh - 1].li : 0;
+    ctx.save();
+    for (let i = 0; i < nh; i++) {
+      const h = hops[i];
+      if (h.toN >= LEN) continue;
+      const live = h.li === cur && !(ended && idx >= N);
+      const t = live ? ease(prog(N1 + i, now)) : 1;
+      const [x1, y1] = at(h.toN);
+      const col = css(ICE, live ? 0.95 : 0.22);
+      if (h.fromN < LEN) {
+        const [x0, y0] = at(h.fromN);
+        arc(ctx, x0, y0, x1, y1, 0.25, col, live ? lw * 1.4 : lw * 0.7, t);
+      } else if (live) {
+        // from far below the tree
+        const yb = H2 - labelFs * 0.4;
+        ctx.setLineDash([4 * dpr, 4 * dpr]);
+        arc(ctx, x1 + cell * 6, yb, x1, y1, -0.12, col, lw * 1.2, t);
+        ctx.setLineDash([]);
+        if (t > 0.2) {
+          const txt = `↑ from #${fmt(h.from + 1n)}`, tx = Math.min(W - labelFs * 0.5, x1 + cell * 7);
+          ctx.font = font(labelFs);
+          const tw = ctx.measureText(txt).width;
+          ctx.fillStyle = 'rgba(10,10,28,0.85)';
+          ctx.fillRect(tx - tw - labelFs * 0.4, yb - labelFs * 1.6, tw + labelFs * 0.8, labelFs * 1.5);
+          label(ctx, txt, tx, yb - labelFs * 0.5, css(ICE, 0.9), 'right');
+        }
+      }
+      if (t >= 1) {
+        const ds = live ? dotSpr[h.toN < L0 ? 'gold' : 'ice'] : dotSpr.ice;
+        const sz = cell * (live ? 2.4 : 1.6);
+        ctx.globalAlpha = live ? 1 : 0.5;
+        ctx.drawImage(ds, x1 - sz / 2, y1 - sz / 2, sz, sz);
+        ctx.globalAlpha = 1;
+        if (big) put(s[h.toN], x1, y1, h.toN < L0 ? GOLD : ICE, true, live ? 1.15 : 1);
+      }
+    }
+    ctx.restore();
+    const kn = lettersKnown2();
+    label(ctx, kn >= plen ? `${H} hops · every letter came from the seed` : `letter ${cur + 1} of ${plen} · ${nh} of ${H} hops`, labelFs * 0.5, labelFs * 1.6, kn >= plen ? css(GOLD) : '#8a8aa6');
+    label(ctx, `★ ${pw2.slice(0, kn)}${'·'.repeat(plen - kn)}`, W - labelFs * 0.5, labelFs * 1.6, css(ICE), 'right');
+  }
+
+  // ---------------- the side chart ----------------
+  function chartFs() { return Math.max(9, parseFloat(getComputedStyle(zc).fontSize) * 0.8) * dpr; }
+  function drawCopy(now) {
+    const k = Math.min(idx, N1), fs = chartFs();
+    zx.font = font(fs);
+    if (k === 0) {
+      const n = L0, cw = Math.min(fs * 2.2, (ZW - fs * 2) / n), y = ZH * 0.45;
+      const x0 = (ZW - cw * n) / 2;
+      for (let i = 0; i < n; i++) {
+        box(zx, x0 + i * cw + cw * 0.08, y - cw * 0.5, x0 + (i + 1) * cw - cw * 0.08, y + cw * 0.5, css(GOLD, 0.8), Math.max(1, dpr), css(GOLD, 0.12));
+        zx.fillStyle = css(GOLD); zx.textAlign = 'center'; zx.textBaseline = 'middle'; zx.font = font(cw * 0.6, 700);
+        zx.fillText(seed[i], x0 + (i + 0.5) * cw, y);
+      }
+      return;
+    }
+    const fl = ease(prog(k - 1, now));
+    const cw = Math.min(fs * 2.2, (ZW - fs * 2) / k), x0 = (ZW - cw * k) / 2;
+    const yA = ZH * 0.22, yB = ZH * 0.78, letters = cw >= fs * 0.9;
+    zx.textAlign = 'center'; zx.textBaseline = 'middle';
+    zx.fillStyle = '#6a6a8e'; zx.font = font(fs * 0.9);
+    zx.fillText(`letters ${k}–${2 * k - 1}`, ZW / 2, yA - cw * 0.5 - fs * 0.8);
+    zx.fillText(`→ letters ${fmt(lenAfter(k - 1) + 1)}–${fmt(lenAfter(k))}`, ZW / 2, yB + cw * 0.5 + fs * 0.8);
+    for (let i = 0; i < k; i++) {
+      // source letter i goes to slot k-1-i
+      const xa = x0 + (i + 0.5) * cw, xb = x0 + (k - 1 - i + 0.5) * cw;
+      zx.strokeStyle = css(LAVA, 0.35 + 0.25 * fl); zx.lineWidth = Math.max(1, dpr);
+      zx.beginPath(); zx.moveTo(xa, yA + cw * 0.5); zx.lineTo(xa + (xb - xa) * fl, yA + cw * 0.5 + (yB - yA - cw) * fl); zx.stroke();
+    }
+    for (let i = 0; i < k; i++) {
+      const xa = x0 + i * cw;
+      box(zx, xa + cw * 0.08, yA - cw * 0.5, xa + cw * 0.92, yA + cw * 0.5, css(LAVA, 0.8), Math.max(1, dpr), css(LAVA, 0.12));
+      box(zx, xa + cw * 0.08, yB - cw * 0.5, xa + cw * 0.92, yB + cw * 0.5, css(MINT, 0.3 + 0.5 * fl), Math.max(1, dpr), css(MINT, 0.12 * fl));
+      if (letters) {
+        zx.font = font(cw * 0.6, 700);
+        zx.fillStyle = css(LAVA); zx.fillText(s[k - 1 + i], xa + cw / 2, yA);
+        zx.fillStyle = css(MINT, fl); zx.fillText(s[2 * k - 2 - i], xa + cw / 2, yB);
+      }
+    }
+  }
+  function drawLadder(now) {
+    const fs = chartFs(), j = p2Step(), ended = A.phase !== 'stream' && idx >= N;
+    const L = fs * 3.4, R = fs * 0.8, T = fs * 0.9, B = fs * 1.7;
+    const pw = ZW - L - R, ph = ZH - T - B;
+    const top = Math.log10(Number(start2) + plen), Y = (p) => T + ph - (ph * Math.log10(p + 1)) / top;
+    const X = (n) => L + (pw * n) / maxHops;
+    zx.fillStyle = '#15152b'; zx.fillRect(L, T, pw, ph);
+    // inside the tree, inside the seed
+    zx.fillStyle = css(TREE, 0.13); zx.fillRect(L, Y(LEN - 1), pw, T + ph - Y(LEN - 1));
+    zx.fillStyle = css(GOLD, 0.14); zx.fillRect(L, Y(L0 - 1), pw, T + ph - Y(L0 - 1));
+    zx.strokeStyle = '#2c2c58'; zx.lineWidth = Math.max(1, dpr); zx.strokeRect(L, T, pw, ph);
+    zx.font = font(fs * 0.9);
+    zx.textAlign = 'right'; zx.textBaseline = 'middle'; zx.fillStyle = '#6a6a8e';
+    for (let e = 0; e <= top; e += top > 10 ? 3 : 1) {
+      const y = T + ph - (ph * e) / top;
+      zx.fillText(`1e${e}`, L - fs * 0.3, e ? y : y - fs * 0.35);
+      zx.strokeStyle = 'rgba(90,90,150,0.18)'; zx.beginPath(); zx.moveTo(L, y); zx.lineTo(L + pw, y); zx.stroke();
+    }
+    zx.textAlign = 'left'; zx.textBaseline = 'bottom';
+    zx.fillStyle = css(MINT, 0.7); zx.fillText('the tree', L + fs * 0.3, Y(LEN - 1) - fs * 0.1);
+    zx.textAlign = 'right'; zx.fillStyle = css(GOLD, 0.8); zx.fillText('seed', L + pw - fs * 0.3, T + ph - fs * 0.1);
+    zx.textAlign = 'center'; zx.textBaseline = 'top'; zx.fillStyle = '#6a6a8e';
+    for (let n = 0; n <= maxHops; n++) zx.fillText(`${n}`, X(n), T + ph + fs * 0.25);
+    
+    const nh = ended ? H : j + 1;
+    const cur = nh > 0 ? hops[nh - 1].li : -1;
+    // one polyline per letter
+    let i = 0;
+    while (i < nh) {
+      const li = hops[i].li, live = li === cur && !ended;
+      zx.strokeStyle = css(ICE, live ? 1 : 0.25); zx.lineWidth = live ? Math.max(2, 2 * dpr) : Math.max(1, dpr);
+      zx.beginPath(); zx.moveTo(X(0), Y(hops[i].fromN));
+      let last = i;
+      while (i < nh && hops[i].li === li) {
+        const h = hops[i], t = live ? ease(prog(N1 + i, now)) : 1;
+        const xa = X(h.n), ya = Y(h.fromN), xb = X(h.n + 1), yb = Y(h.toN);
+        zx.lineTo(xa + (xb - xa) * t, ya + (yb - ya) * t);
+        last = i; i++;
+      }
+      zx.stroke();
+      if (live) {
+        for (let q = last; q >= 0 && hops[q].li === li; q--) {
+          const h = hops[q], t = ease(prog(N1 + q, now));
+          if (t < 1) continue;
+          zx.fillStyle = h.toN < L0 ? css(GOLD) : css(ICE);
+          zx.beginPath(); zx.arc(X(h.n + 1), Y(h.toN), Math.max(2.5 * dpr, fs * 0.25), 0, Math.PI * 2); zx.fill();
+        }
+        const h = hops[last];
+        zx.font = font(fs, 700); zx.fillStyle = h.toN < L0 ? css(GOLD) : css(ICE);
+        zx.textAlign = h.n + 1 > maxHops * 0.6 ? 'right' : 'left'; zx.textBaseline = 'bottom';
+        const tx = X(h.n + 1) + (h.n + 1 > maxHops * 0.6 ? -fs * 0.5 : fs * 0.5);
+        zx.fillText(h.toN < L0 ? `#${h.toN + 1} = ${seed[h.toN]}` : `#${compact(h.toN + 1)}`, tx, Math.max(T + fs * 1.2, Y(h.toN) - fs * 0.3));
+      }
+    }
+  }
+  function drawChart(now) {
+    if (!ZW || !ZH) return;
+    zx.clearRect(0, 0, ZW, ZH);
+    if (p2Step() < 0 && !(A.phase !== 'stream' && idx >= N && H > 0)) drawCopy(now);
+    else drawLadder(now);
+  }
+
+  function draw(now, dt) {
+    if (!N || !W) return;
+    drawTree(now, dt);
+    drawChart(now);
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    return [
+      { terms: [`${esc(seed)}<small>seed</small>`, `${N1} steps<small>${fmt(LEN)} letters</small>`, `letters<small>${fmt(start)}–${fmt(start + plen - 1)}</small>`], sep: '→', value: pw1 },
+      { terms: [`letter<small>${fmt(start2)}</small>`, `${H} hops<small>back to the seed</small>`], sep: '→', value: pw2 },
+    ];
+  }
+
+  AoC.start({
+    day: 8,
+    parse,
+    load: setData,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    step: (now, sp) => { birth[idx] = now; dur[idx] = Math.min(FLY, (0.9 * 1000) / sp); idx++; },
+    tail: () => FLY,
+    skip: () => { while (idx < N) { birth[idx] = -1e9; dur[idx] = 0; idx++; } },
+    frame: (now, dt) => { if (N) renderDom(); draw(now, dt); },
+    speed: (v) => { const sp = Math.max(1, Math.round(Math.pow(60, v / 100))); return [sp, `${sp} step${sp === 1 ? '' : 's'} / s`]; },
+    recStart,
+    recSpeed: recSpeedAt,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  Both passwords found. The pass lets you pass. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

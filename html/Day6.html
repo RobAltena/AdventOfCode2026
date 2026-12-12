@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 6 Obscured Airfield</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+  .sub .g { color: var(--gold); }
+  .sub .i { color: var(--ice); }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 9.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .zoom h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .floods h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .zoom { display: flex; flex-direction: column; min-height: 0; }
+  .zoom-box { position: relative; aspect-ratio: 2 / 1.25; }
+  #zoom { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .zoom .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 4.5em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .zoom .cap b { color: var(--text); font-weight: 400; }
+  .cap .g, .side .g { color: var(--gold); }
+  .cap .i { color: var(--ice); }
+  .cap .x { color: var(--red); }
+  .side ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .3em; }
+  .side li { display: grid; grid-template-columns: 8ch 1fr 4.5ch; gap: .55em; align-items: center; font-variant-numeric: tabular-nums; }
+  .side li .lab { color: var(--c, var(--muted)); white-space: nowrap; }
+  .side li .lab::before { content: '●'; margin-right: .3em; text-shadow: 0 0 5px var(--c, transparent); }
+  .side li.placed .lab::before { content: '▦'; }
+  .side li .c { color: var(--muted); text-align: right; }
+  .side li.hot .c { color: var(--bright); }
+  .track { height: .55em; background: #1d1d38; border-radius: .3em; overflow: hidden; }
+  .track span { display: block; height: 100%; width: 0; border-radius: .3em; transition: width .12s linear; background: var(--c, var(--ice)); box-shadow: 0 0 5px var(--c, var(--ice)); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .zoom { flex: 1; min-height: 52%; }
+  body.rec .zoom-box { aspect-ratio: auto; flex: 1; min-height: 0; }
+  body.rec.tall .zoom, body.rec.wide .zoom { min-height: 0; }
+  body.rec.tall .zoom-box { min-height: 9em; }
+  body.rec .zoom .cap { min-height: 3.2em; }
+  body.rec .side .note { display: none; }
+  body.rec .side ol { gap: .15em; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+    .track span { transition: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 6: Obscured Airfield. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/6/input" target="_blank" rel="noopener">adventofcode.com/2026/day/6/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day6.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day6.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (the wiring manual, e.g. 7-8, 6-9,8, 1-4,6, one light per line)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Next flood layer (Part 1) or next orientation (Part 2)">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="50" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Untangling
+          <select id="recDur">
+            <option value="16">16 s</option>
+            <option value="22" selected>22 s</option>
+            <option value="28">28 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 6: Obscured Airfield ---</span><span class="credit">solved in Python: four floods and eight turns</span></h1>
+        <p class="sub">The manual only says which lights are wired together, so the new airfield lighting starts as a tangle.
+          Only the corners have two wires. Part 1 floods out from all four corners: a light's distances to the top corners fix its spot, and the
+          <span class="g">middle</span> is the one light equally far from all four. Part 2 tries the <span class="i">eight turns and flips</span>
+          until lights 1, 2 and 3 land on their marks.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">Lighting grid</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k">Middle light</div><div class="v" id="sP1">?</div></div>
+        <div class="stat p2"><div class="k">Light 2026 at</div><div class="v" id="sP2">?</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="The tangle of lights and wires, untangling into a square grid as floods from the four corners reach each light; then the grid turning and flipping onto three marked coordinates"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel zoom"><h2>🧭 Eight orientations</h2>
+            <div class="zoom-box" id="zoomBox"><canvas id="zoom" aria-label="The eight ways to turn or flip the grid, each with how many of lights 1, 2 and 3 land on their marks"></canvas></div>
+            <div class="cap" id="zoomCap">Press Play to untangle the lights.</div></div>
+          <div class="panel floods"><h2>★ Floods from the corners</h2><ol id="floodList"></ol>
+            <div class="note">Lights reached so far, by nearest corner (ties count for each). ▦ lights already in their grid spot.</div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>The light equally far from all four corners</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Where light 2026 lands once 1, 2 and 3 are on their marks</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>middle</code> (breadth-first distances from the four two-wire corners; the first light equally far from all of them) and <code>position</code> (<code>layout</code> places each light from its distances to two adjacent corners, then each of the eight turns and flips is shifted so light 1 sits on its mark and checked against lights 2 and 3).</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], RED = [255, 77, 77], GREEN = [61, 220, 106];
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  // Coordinates from the puzzle text (Part 2), and the light asked about.
+  const ANCHORS = [['1', [47, 30]], ['2', [29, 59]], ['3', [56, 35]]];
+  const TARGET = '2026';
+  // Python's ORIENTATIONS, same order; screen y points down, so (x, y) -> (-y, x) turns clockwise.
+  const TURNS = [
+    ['as unfolded', (x, y) => [x, y]], ['turn 90° ↻', (x, y) => [-y, x]], ['turn 180°', (x, y) => [-x, -y]], ['turn 90° ↺', (x, y) => [y, -x]],
+    ['flip on ⟍', (x, y) => [y, x]], ['flip ↔', (x, y) => [-x, y]], ['flip on ⟋', (x, y) => [-y, -x]], ['flip ↕', (x, y) => [x, -y]],
+  ];
+  // Canonical corners: top-left (Python's corner A), top-right (B), bottom-left, bottom-right.
+  const CC_COL = [RED, GREEN, GOLD, ICE];
+  const CC_NAME = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+  const FLY = reduceMotion ? 0 : 900;
+  const SHOW_MS = 1800;
+
+  // ---------------- state ----------------
+  let ids = [], adj = [], edges = null, n = 0;
+  let side = 0, cc = [], D = [], minD = null, mask = null, col = null, row = null, placeL = null;
+  let mid = -1, midD = 0;
+  let litAt = [], countAt = [], placedAt = [];
+  let planeX = [], planeY = [], fits = [], match = -1, answer = [0, 0], bounds = null, anchorIdx = [], targetIdx = -1;
+  let tangleX = null, tangleY = null;
+  let N1 = 0, N2 = 9, N = 0, idx = 0;
+  let birth = null;
+  let p2Dur = 1000;
+  // recording pace: a few slow flood layers, then it speeds up; Part 2 is paced by p2Dur
+  let recFast = 0, fastStart = 0, recP2 = 0;
+  const REC_SLOW = 1.5, REC_SLOW_N = 3;
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const lines = text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) throw new Error('The manual is empty.');
+    const m = new Map(); // insertion order mirrors Python's defaultdict
+    const get = (k) => { if (!m.has(k)) m.set(k, new Set()); return m.get(k); };
+    for (const l of lines) {
+      if (!/^\d+-\d+(,\d+)*$/.test(l)) throw new Error(`"${l.slice(0, 40)}" isn't a manual line like 5-7,6,2.`);
+      const [a, rest] = l.split('-');
+      for (const b of rest.split(',')) { get(a).add(b); get(b).add(a); }
+    }
+    return m;
+  }
+
+  // ---------------- the puzzle (mirrors Python/Day6.py) ----------------
+  function bfs(start) {
+    const dist = new Int32Array(n).fill(-1);
+    dist[start] = 0;
+    const q = [start];
+    for (let h = 0; h < q.length; h++) for (const j of adj[q[h]]) if (dist[j] < 0) { dist[j] = dist[q[h]] + 1; q.push(j); }
+    return dist;
+  }
+
+  function solve(m) {
+    ids = [...m.keys()];
+    n = ids.length;
+    const at = new Map(ids.map((k, i) => [k, i]));
+    adj = ids.map((k) => [...m.get(k)].map((b) => at.get(b)));
+    const es = [];
+    adj.forEach((ns, i) => ns.forEach((j) => { if (i < j) es.push(i, j); }));
+    edges = Int32Array.from(es);
+
+    const corners = [];
+    for (let i = 0; i < n; i++) if (adj[i].length === 2) corners.push(i);
+    if (corners.length !== 4) throw new Error(`Expected 4 corner lights with two wires, found ${corners.length}.`);
+    const dist = corners.map(bfs);
+    if (dist.some((d) => d.some((v) => v < 0))) throw new Error('The lights are not all connected.');
+
+    // layout(): corner A at (0,0), adjacent corner B at (side-1, 0)
+    const dA = dist[0];
+    side = Math.floor(Math.max(...dA) / 2) + 1;
+    const bk = corners.findIndex((c) => dA[c] === side - 1);
+    if (bk < 0 || side * side !== n) throw new Error(`${n} lights don't make a square grid.`);
+    const dB = dist[bk];
+    col = new Int16Array(n); row = new Int16Array(n); placeL = new Int16Array(n);
+    for (let i = 0; i < n; i++) {
+      col[i] = (dA[i] - dB[i] + side - 1) / 2;
+      row[i] = (dA[i] + dB[i] - side + 1) / 2;
+      placeL[i] = Math.max(dA[i], dB[i]); // known once both top floods have reached it
+    }
+
+    // middle(): the first light (input order) equally far from all four corners
+    mid = -1;
+    for (let i = 0; i < n && mid < 0; i++) if (dist.every((d) => d[i] === dist[0][i])) mid = i;
+    if (mid < 0) throw new Error('No light is equally far from all four corners (is the side even?).');
+    midD = dist[0][mid];
+
+    // canonical corner order for colours and the side panel
+    cc = [[0, 0], [side - 1, 0], [0, side - 1], [side - 1, side - 1]].map(([c, r]) => corners.find((k) => col[k] === c && row[k] === r));
+    D = cc.map((k) => dist[corners.indexOf(k)]);
+    minD = new Int16Array(n); mask = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const mn = Math.min(D[0][i], D[1][i], D[2][i], D[3][i]);
+      minD[i] = mn;
+      for (let c = 0; c < 4; c++) if (D[c][i] === mn) mask[i] |= 1 << c;
+    }
+
+    // position(): each orientation, shifted so light 1 sits on its mark
+    for (const [k] of [...ANCHORS, [TARGET]]) if (!at.has(k)) throw new Error(`The manual has no light ${k}.`);
+    anchorIdx = ANCHORS.map(([k]) => at.get(k));
+    targetIdx = at.get(TARGET);
+    planeX = []; planeY = []; fits = [];
+    TURNS.forEach(([, turn]) => {
+      const [fx, fy] = ANCHORS[0][1];
+      const [x0, y0] = turn(col[anchorIdx[0]], row[anchorIdx[0]]);
+      const X = new Int16Array(n), Y = new Int16Array(n);
+      for (let i = 0; i < n; i++) { const [x, y] = turn(col[i], row[i]); X[i] = x + fx - x0; Y[i] = y + fy - y0; }
+      planeX.push(X); planeY.push(Y);
+      fits.push(ANCHORS.map(([, p], a) => X[anchorIdx[a]] === p[0] && Y[anchorIdx[a]] === p[1]));
+    });
+    const matches = fits.map((f, o) => (f.every(Boolean) ? o : -1)).filter((o) => o >= 0);
+    if (matches.length !== 1) throw new Error(`${matches.length} orientations put lights 1, 2 and 3 on their marks; expected exactly one.`);
+    match = matches[0];
+    answer = [planeX[match][targetIdx], planeY[match][targetIdx]];
+
+    // plane bounds over every orientation tried, plus the marks
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const grow = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
+    for (let o = 0; o < 8; o++) for (const k of cc) grow(planeX[o][k], planeY[o][k]);
+    for (const [, [x, y]] of ANCHORS) grow(x, y);
+    bounds = { x0: x0 - 2, x1: x1 + 2, y0: y0 - 2, y1: y1 + 2 };
+
+    // per flood layer: lights newly lit, and running counts
+    N1 = Math.max(...placeL) + 1;
+    N = N1 + N2;
+    litAt = Array.from({ length: N1 }, () => []);
+    for (let i = 0; i < n; i++) litAt[minD[i]].push(i);
+    countAt = [0, 1, 2, 3].map(() => new Int32Array(N1 + 1));
+    placedAt = new Int32Array(N1 + 1);
+    for (let d = 0; d < N1; d++) {
+      for (let c = 0; c < 4; c++) countAt[c][d + 1] = countAt[c][d];
+      for (const i of litAt[d]) for (let c = 0; c < 4; c++) if (mask[i] & (1 << c)) countAt[c][d + 1]++;
+      placedAt[d + 1] = placedAt[d];
+    }
+    for (let i = 0; i < n; i++) for (let d = placeL[i] + 1; d <= N1; d++) placedAt[d]++;
+
+    // the tangle: a fixed pseudo-random spot for every light
+    let s = 0x6d2b79f5 ^ n;
+    const rnd = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    tangleX = new Float32Array(n); tangleY = new Float32Array(n);
+    for (let i = 0; i < n; i++) { tangleX[i] = rnd(); tangleY[i] = rnd(); }
+    birth = new Float64Array(N);
+  }
+
+  function setData(m, label) {
+    solve(m);
+    $('#sourceTxt').textContent = `Input: ${label} · ${n} lights · ${edges.length / 2} wires · ${side}×${side} grid`;
+    $('#floodList').innerHTML = cc.map((k, c) =>
+      `<li style="--c:${css(CC_COL[c])}" title="${CC_NAME[c]} corner"><span class="lab">${ids[k]}</span><span class="track"><span></span></span><span class="c">0</span></li>`).join('')
+      + '<li class="placed" style="--c:#c8c8e6"><span class="lab">placed</span><span class="track"><span></span></span><span class="c">0</span></li>';
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  let W = 0, H = 0, ZW = 0, ZH = 0;
+  let labelFs = 12;
+  let GV = null, PV = null;              // grid view (Part 1) and coordinate plane (Part 2)
+  let sprites = [], spriteDim = null, spriteWhite = null, SPR = 0;
+  const PX = new Float32Array(1), PY = new Float32Array(1);
+  let posX = PX, posY = PY;
+
+  function maskColor(mk) {
+    const cs = CC_COL.filter((_, c) => mk & (1 << c));
+    if (cs.length === 4) return [240, 240, 255];
+    return [0, 1, 2].map((k) => Math.round(cs.reduce((s, c) => s + c[k], 0) / cs.length));
+  }
+  function makeSprite(rgb, core) {
+    const c = document.createElement('canvas');
+    c.width = c.height = SPR * 2;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(SPR, SPR, 0, SPR, SPR, SPR);
+    gr.addColorStop(0, css(rgb, 1));
+    gr.addColorStop(core, css(rgb, 1));
+    gr.addColorStop(core + 0.06, css(rgb, 0.35));
+    gr.addColorStop(1, css(rgb, 0));
+    g.fillStyle = gr;
+    g.fillRect(0, 0, SPR * 2, SPR * 2);
+    return c;
+  }
+
+  function layout() {
+    if (!n) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(cw, 760);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = Math.round(cw * dpr);
+    H = cv.height = Math.round(ch * dpr);
+    labelFs = Math.max(10 * dpr, Math.min(W, H) * 0.03);
+    const pad = Math.min(W, H) * 0.03, top = labelFs * 3;
+
+    // grid view: a square for the 'side' x 'side' lights (the tangle uses the same square)
+    const sz = Math.min(W - 2 * pad, H - top - 2 * pad);
+    const gs = sz / (side - 1 + 1.2);
+    GV = { ox: (W - (side - 1) * gs) / 2, oy: top + pad + (H - top - 2 * pad - (side - 1) * gs) / 2, s: gs };
+
+    // coordinate plane: the bounds of every orientation tried, with room for the axis labels
+    const ax = labelFs * 2.4;
+    const bw = bounds.x1 - bounds.x0, bh = bounds.y1 - bounds.y0;
+    const u = Math.min((W - 2 * pad - ax) / bw, (H - top - 2 * pad - ax) / bh);
+    PV = { u, ox: ax + pad + (W - 2 * pad - ax - bw * u) / 2 - bounds.x0 * u, oy: top + ax + pad + (H - top - 2 * pad - ax - bh * u) / 2 - bounds.y0 * u };
+
+    SPR = Math.max(4, Math.ceil(gs * 0.6));
+    sprites = Array.from({ length: 16 }, (_, mk) => (mk ? makeSprite(maskColor(mk), 0.32) : null));
+    spriteDim = makeSprite([110, 110, 150], 0.22);
+    spriteWhite = makeSprite([255, 255, 255], 0.3);
+    if (posX.length !== n) { posX = new Float32Array(n); posY = new Float32Array(n); }
+    layoutZoom();
+  }
+
+  function layoutZoom() {
+    const zb = $('#zoomBox');
+    const w = zb.clientWidth, h = zb.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    ZW = zc.width = Math.round(w * dpr);
+    ZH = zc.height = Math.round(h * dpr);
+  }
+
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layoutZoom()).observe($('#zoomBox'));
+
+  // ---------------- stepping ----------------
+  // Steps 0..N1-1 are flood layers (Part 1); steps N1..N1+7 try the orientations; the last one settles on the match.
+  const orientOf = (k) => (k < 8 ? k : match); // Part 2 step k (0-based)
+  const p2Step = () => idx - N1 - 1;          // current Part 2 step, -1 before Part 2
+
+  function stepOne(now) { birth[idx] = now; idx++; }
+  function setDur(sp) { p2Dur = reduceMotion ? 0 : A.rec ? recP2 : Math.max(700, Math.min(1600, 8000 / sp)); }
+  function reset() { idx = 0; lastKey = ''; }
+
+  // ---------------- recording pace ----------------
+  function recStart(recDur) {
+    const t1 = recDur * 0.42 - REC_SLOW_N / REC_SLOW;
+    recFast = Math.max(REC_SLOW, (N1 - REC_SLOW_N) / Math.max(2, t1 - 0.75));
+    recP2 = (recDur * 0.58 * 1000 - FLY) / N2;
+    fastStart = 0;
+  }
+  function recSpeedAt(now) {
+    if (idx >= N1) return 60; // Part 2 waits for each orientation's animation (see step)
+    if (idx < REC_SLOW_N) return REC_SLOW;
+    if (!fastStart) fastStart = now;
+    const t = Math.min(1, (now - fastStart) / 1500);
+    return REC_SLOW + (recFast - REC_SLOW) * t * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  let lastKey = '';
+  function renderDom() {
+    const k = Math.min(idx, N1), j = p2Step();
+    const shown = j >= 0 && (!p2Dur || performance.now() - birth[idx - 1] >= 0.55 * p2Dur); // Part 2 checks visible yet?
+    const key = `${idx}|${A.phase}|${shown}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const fin = idx >= N && A.phase !== 'stream';
+
+    $('#sBar').style.width = `${(100 * idx) / N}%`;
+    $('#sP1').textContent = k > midD ? ids[mid] : '?';
+    $('#sP2').textContent = j >= 8 && shown ? `${answer[0]},${answer[1]}` : '?';
+    if (fin) { $('#sPhaseK').textContent = 'Lighting grid'; $('#sPhase').innerHTML = 'oriented ★'; }
+    else if (idx === 0) { $('#sPhaseK').textContent = 'Lighting grid'; $('#sPhase').innerHTML = 'tangled'; }
+    else if (j < 0) { $('#sPhaseK').textContent = 'Part 1 · flood layer'; $('#sPhase').innerHTML = `${k - 1}<small> / ${N1 - 1}</small>`; }
+    else { $('#sPhaseK').textContent = 'Part 2 · orientation'; $('#sPhase').innerHTML = j < 8 ? `${j + 1}<small> / 8</small>` : 'match'; }
+
+    const lis = $('#floodList').querySelectorAll('li');
+    const hot = k > 0 && j < 0 ? litAt[k - 1] : [];
+    const hotMask = hot.reduce((s, i) => s | mask[i], 0);
+    lis.forEach((li, c) => {
+      const v = c < 4 ? countAt[c][k] : placedAt[k];
+      li.querySelector('.track span').style.width = `${(100 * v) / (c < 4 ? Math.max(1, countAt[c][N1]) : n)}%`;
+      li.querySelector('.c').textContent = v;
+      li.classList.toggle('hot', A.phase === 'stream' && (c < 4 ? (hotMask & (1 << c)) !== 0 : k > 0 && placedAt[k] > placedAt[k - 1]));
+    });
+
+    const cap = $('#zoomCap');
+    const name = (o) => TURNS[o][0];
+    if (idx === 0) cap.innerHTML = 'Press Play to untangle the lights. The four corners are the only lights with two wires.';
+    else if (j < 0) {
+      const d = k - 1;
+      cap.innerHTML = d >= midD
+        ? `<span class="g">Light ${ids[mid]}</span> is ${midD} wires from all four corners: the middle.`
+          + (d < N1 - 1 ? `<br>Placing the rest: ${placedAt[k]} of ${n} lights in their spot.` : '<br>Every light is in its spot.')
+        : `Flood layer ${d}: lights ${d} wire${d === 1 ? '' : 's'} from their nearest corner light up.`
+          + (placedAt[k] ? `<br>A light reached by both top floods knows its spot (${placedAt[k]} so far).` : '');
+    } else if (!shown) {
+      cap.innerHTML = j < 8 ? `Try ${j + 1}/8, <b>${name(j)}</b>: turning the grid, light 1 onto 47,30…` : `Back to <b>${name(match)}</b>…`;
+    } else if (j < 8) {
+      const f = fits[j];
+      cap.innerHTML = `Try ${j + 1}/8, <b>${name(j)}</b>: light 1 on 47,30, then `
+        + ANCHORS.slice(1).map(([lab], a) => (f[a + 1] ? `<span class="g">${lab} ✓</span>` : `<span class="x">${lab} ✗</span>`)).join(' · ');
+    } else {
+      cap.innerHTML = `Only <b>${name(match)}</b> puts lights 1, 2 and 3 on their marks.<br><span class="i">Light ${TARGET}</span> lands at <span class="g">${answer[0]},${answer[1]}</span>.`;
+    }
+  }
+
+  // ---------------- drawing ----------------
+  function font(pxs, weight = 400) { return `${weight} ${Math.round(pxs)}px "Source Code Pro", ui-monospace, monospace`; }
+  function label(g, text, x, y, color = '#8a8aa6', align = 'left') {
+    g.font = font(labelFs);
+    g.textAlign = align; g.textBaseline = 'alphabetic';
+    g.fillStyle = color;
+    g.fillText(text, x, y);
+  }
+  function pill(g, text, cx, cy, col) {
+    g.font = font(labelFs * 0.95, 700);
+    const tw = g.measureText(text).width, ph = labelFs * 1.4, pw = tw + labelFs * 0.8;
+    const x = Math.min(W - pw - 2, Math.max(2, cx - pw / 2)), y = Math.max(2, Math.min(H - ph - 2, cy - ph / 2));
+    g.fillStyle = 'rgba(10,10,28,0.9)';
+    g.fillRect(x, y, pw, ph);
+    g.strokeStyle = col; g.lineWidth = Math.max(1, dpr);
+    g.strokeRect(x, y, pw, ph);
+    g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, x + pw / 2, y + ph / 2 + labelFs * 0.05);
+  }
+  function ring(g, x, y, r, col, glow = true) {
+    g.save();
+    g.strokeStyle = col; g.lineWidth = Math.max(1.5 * dpr, r * 0.22);
+    if (glow) { g.shadowColor = col; g.shadowBlur = 8 * dpr; }
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+    g.restore();
+  }
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const since = (k, now) => now - birth[k]; // Finish sets the births far in the past
+  const gx = (i) => GV.ox + col[i] * GV.s, gy = (i) => GV.oy + row[i] * GV.s;
+  const tx = (i) => GV.ox + tangleX[i] * (side - 1) * GV.s, ty = (i) => GV.oy + tangleY[i] * (side - 1) * GV.s;
+  const px = (o, i) => PV.ox + planeX[o][i] * PV.u, py = (o, i) => PV.oy + planeY[o][i] * PV.u;
+
+  // Where every light is drawn now, and how far the Part 2 move has got (mv) and its checks (chk).
+  function positions(now) {
+    const j = p2Step();
+    if (j < 0) {
+      const d = idx - 1;
+      for (let i = 0; i < n; i++) {
+        if (placeL[i] > d) { posX[i] = tx(i); posY[i] = ty(i); continue; }
+        const u = FLY ? ease(clamp01(since(placeL[i], now) / FLY)) : 1;
+        posX[i] = tx(i) + (gx(i) - tx(i)) * u; posY[i] = ty(i) + (gy(i) - ty(i)) * u;
+      }
+      return { mv: 0, chk: 0, j };
+    }
+    const t = p2Dur ? since(idx - 1, now) / p2Dur : 1;
+    const mv = ease(clamp01(t / 0.55)), chk = clamp01((t - 0.55) / 0.25);
+    const to = orientOf(j), from = j === 0 ? -1 : orientOf(j - 1);
+    for (let i = 0; i < n; i++) {
+      const fx = from < 0 ? gx(i) : px(from, i), fy = from < 0 ? gy(i) : py(from, i);
+      posX[i] = fx + (px(to, i) - fx) * mv; posY[i] = fy + (py(to, i) - fy) * mv;
+    }
+    return { mv, chk, j };
+  }
+
+  function drawPlane(g, alpha) {
+    if (alpha <= 0) return;
+    g.save();
+    g.globalAlpha = alpha;
+    const { x0, x1, y0, y1 } = bounds, u = PV.u;
+    const X = (x) => PV.ox + x * u, Y = (y) => PV.oy + y * u;
+    g.lineWidth = Math.max(1, dpr * 0.8);
+    for (let x = Math.ceil(x0 / 5) * 5; x <= x1; x += 5) {
+      g.strokeStyle = x % 10 ? 'rgba(80,80,140,0.18)' : 'rgba(110,110,180,0.35)';
+      g.beginPath(); g.moveTo(X(x), Y(y0)); g.lineTo(X(x), Y(y1)); g.stroke();
+      if (x % 10 === 0) label(g, `${x}`, X(x), Y(y0) - labelFs * 0.5, '#8a8aa6', 'center');
+    }
+    for (let y = Math.ceil(y0 / 5) * 5; y <= y1; y += 5) {
+      g.strokeStyle = y % 10 ? 'rgba(80,80,140,0.18)' : 'rgba(110,110,180,0.35)';
+      g.beginPath(); g.moveTo(X(x0), Y(y)); g.lineTo(X(x1), Y(y)); g.stroke();
+      if (y % 10 === 0) { g.textBaseline = 'middle'; label(g, `${y}`, X(x0) - labelFs * 0.4, Y(y) + labelFs * 0.35, '#8a8aa6', 'right'); }
+    }
+    // the three marks from the puzzle
+    for (const [lab, [x, y]] of ANCHORS) {
+      const r = Math.max(5 * dpr, u * 1.1);
+      g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = Math.max(1.2, dpr);
+      g.beginPath(); g.arc(X(x), Y(y), r, 0, Math.PI * 2);
+      g.moveTo(X(x) - r * 1.6, Y(y)); g.lineTo(X(x) - r * 0.5, Y(y)); g.moveTo(X(x) + r * 0.5, Y(y)); g.lineTo(X(x) + r * 1.6, Y(y));
+      g.moveTo(X(x), Y(y) - r * 1.6); g.lineTo(X(x), Y(y) - r * 0.5); g.moveTo(X(x), Y(y) + r * 0.5); g.lineTo(X(x), Y(y) + r * 1.6);
+      g.stroke();
+    }
+    g.restore();
+  }
+  function markLabels(g, alpha) {
+    if (alpha <= 0) return;
+    g.save();
+    g.globalAlpha = alpha;
+    g.font = font(labelFs * 0.9);
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (const [lab, [x, y]] of ANCHORS) {
+      const r = Math.max(5 * dpr, PV.u * 1.1), text = `${lab} → ${x},${y}`;
+      const lx = PV.ox + x * PV.u + r * 1.9, ly = PV.oy + y * PV.u - r * 1.4;
+      const tw = g.measureText(text).width;
+      g.fillStyle = 'rgba(10,10,28,0.8)';
+      g.fillRect(lx - labelFs * 0.25, ly - labelFs * 0.65, tw + labelFs * 0.5, labelFs * 1.3);
+      g.fillStyle = '#e0e0f0';
+      g.fillText(text, lx, ly);
+    }
+    g.restore();
+  }
+
+  function drawMap(now) {
+    ctx.clearRect(0, 0, W, H);
+    const { mv, chk, j } = positions(now);
+    const d = Math.min(idx, N1) - 1; // flood layer reached
+    const ended = A.phase !== 'stream';
+    // node size and plane fade: grid scale in Part 1, plane scale in Part 2 (blended during the first move)
+    const blend = j < 0 ? 0 : j === 0 ? mv : 1;
+    const r = (GV.s + (PV.u - GV.s) * blend) * 0.3;
+    drawPlane(ctx, blend);
+
+    // wires: settled ones bright, tangled ones a faint haze
+    const settled = new Path2D(), tangled = new Path2D();
+    for (let e = 0; e < edges.length; e += 2) {
+      const a = edges[e], b = edges[e + 1];
+      const p = j >= 0 || (placeL[a] <= d && placeL[b] <= d && since(Math.max(placeL[a], placeL[b]), now) >= FLY) ? settled : tangled;
+      p.moveTo(posX[a], posY[a]); p.lineTo(posX[b], posY[b]);
+    }
+    ctx.lineWidth = Math.max(1, dpr * 0.8);
+    ctx.strokeStyle = 'rgba(150,150,210,0.07)'; ctx.stroke(tangled);
+    ctx.strokeStyle = `rgba(120,120,200,${0.55 - 0.2 * blend})`; ctx.stroke(settled);
+
+    // lights
+    const S = (2 * r) / 0.32; // drawn sprite size: its core (0.32 of the sprite's radius) is r
+    const forming = j < 0 && d >= 0 && placedAt[d + 1] > 0;
+    for (let i = 0; i < n; i++) {
+      const spr = minD[i] <= d ? sprites[mask[i]] : spriteDim;
+      const sz = spr === spriteDim ? S * 0.7 : S;
+      ctx.globalAlpha = forming && placeL[i] > d ? 0.45 : 1;
+      ctx.drawImage(spr, posX[i] - sz / 2, posY[i] - sz / 2, sz, sz);
+    }
+    ctx.globalAlpha = 1;
+    markLabels(ctx, blend);
+    // freshly lit lights flash
+    if (j < 0 && d >= 0 && !ended) {
+      ctx.save();
+      for (let L = Math.max(0, d - 3); L <= Math.min(d, midD); L++) {
+        const a = 1 - clamp01(since(L, now) / 600);
+        if (a <= 0) continue;
+        ctx.globalAlpha = 0.8 * a;
+        for (const i of litAt[L]) ctx.drawImage(spriteWhite, posX[i] - S / 2, posY[i] - S / 2, S, S);
+      }
+      ctx.restore();
+    }
+
+    if (j < 0) {
+      label(ctx, idx === 0 ? `${n} lights, ${edges.length / 2} wires, all tangled up`
+        : `flood layer ${d} · ${placedAt[idx]} of ${n} lights in their spot`, GV.ox - GV.s * 0.6, labelFs * 1.5);
+      // the corners, and the middle once all four floods meet there
+      cc.forEach((k, c) => {
+        ring(ctx, posX[k], posY[k], Math.max(5 * dpr, r * 2.4), css(CC_COL[c]));
+        const up = row[k] === 0 && placeL[k] <= d;
+        pill(ctx, ids[k], posX[k], posY[k] + (up ? -1 : 1) * labelFs * 1.6, css(CC_COL[c]));
+      });
+      if (d >= midD) {
+        const a = clamp01(since(midD, now) / 400);
+        ctx.save(); ctx.globalAlpha = a;
+        ring(ctx, posX[mid], posY[mid], Math.max(7 * dpr, r * 3.2), css(GOLD));
+        pill(ctx, `★ ${ids[mid]}`, posX[mid], posY[mid] - labelFs * 1.9, css(GOLD));
+        ctx.restore();
+      }
+      return;
+    }
+
+    // Part 2: the three anchor lights, then the checks against their marks
+    const o = orientOf(j);
+    label(ctx, j < 8 ? `try ${j + 1}/8 · ${TURNS[o][0]}` : `${TURNS[o][0]} · lights 1, 2, 3 on their marks ★`, PV.ox + bounds.x0 * PV.u, labelFs * 1.5,
+      j < 8 ? '#8a8aa6' : css(GOLD));
+    anchorIdx.forEach((i, a) => {
+      ring(ctx, posX[i], posY[i], Math.max(4 * dpr, r * 2.2), '#ffffff', false);
+      pill(ctx, ANCHORS[a][0], posX[i] - labelFs * 1.3, posY[i] - labelFs * 1.3, '#ffffff');
+    });
+    if (chk > 0) {
+      ctx.save();
+      ctx.globalAlpha = chk;
+      ANCHORS.forEach(([, [x, y]], a) => {
+        const ok = fits[o][a], i = anchorIdx[a];
+        const mx = PV.ox + x * PV.u, my = PV.oy + y * PV.u;
+        if (!ok) {
+          ctx.save();
+          ctx.setLineDash([4 * dpr, 4 * dpr]); ctx.strokeStyle = css(RED, 0.9); ctx.lineWidth = Math.max(1.5, 1.5 * dpr);
+          ctx.beginPath(); ctx.moveTo(posX[i], posY[i]); ctx.lineTo(mx, my); ctx.stroke();
+          ctx.restore();
+        }
+        ring(ctx, mx, my, Math.max(7 * dpr, PV.u * 1.5), css(ok ? GOLD : RED));
+        ctx.font = font(labelFs * 1.2, 700); ctx.fillStyle = css(ok ? GOLD : RED);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(ok ? '✓' : '✗', mx, my + Math.max(7 * dpr, PV.u * 1.5) + labelFs);
+      });
+      ctx.restore();
+    }
+    if (j >= 8 && chk > 0) {
+      const i = targetIdx, a = chk;
+      ctx.save(); ctx.globalAlpha = a;
+      ring(ctx, posX[i], posY[i], Math.max(7 * dpr, r * 3.4), css(ICE));
+      pill(ctx, `★ ${TARGET} → ${answer[0]},${answer[1]}`, posX[i], posY[i] - labelFs * 2.2, css(ICE));
+      ctx.restore();
+    }
+  }
+
+  // ---------------- the orientation panel ----------------
+  function drawThumbs(now) {
+    if (!ZW || !ZH) return;
+    zx.clearRect(0, 0, ZW, ZH);
+    const j = p2Step();
+    const t = j >= 0 && p2Dur ? since(idx - 1, now) / p2Dur : 1;
+    const shownUpTo = j < 0 ? -1 : j >= 8 ? 7 : t >= 0.55 ? j : j - 1; // checks visible for these
+    // pick the column count that gives the biggest cells
+    let best = null;
+    for (const cols of [1, 2, 4, 8]) {
+      const rows = 8 / cols, cw = ZW / cols, chh = ZH / rows;
+      const s = Math.min(cw, chh / 1.25);
+      if (!best || s > best.s) best = { cols, cw, chh, s };
+    }
+    const { cols, cw, chh, s } = best;
+    const bw = bounds.x1 - bounds.x0, bh = bounds.y1 - bounds.y0;
+    const fs = Math.max(9 * dpr, s * 0.16);
+    for (let o = 0; o < 8; o++) {
+      const cx = (o % cols) * cw, cy = Math.floor(o / cols) * chh;
+      const pad = s * 0.08, box = s - 2 * pad;
+      const bx = cx + (cw - box) / 2, by = cy + pad;
+      const tried = o <= shownUpTo, current = j === o || (j >= 8 && o === match);
+      zx.fillStyle = '#15152b'; zx.fillRect(bx, by, box, box);
+      zx.lineWidth = Math.max(1, dpr) * (current ? 2 : 1);
+      zx.strokeStyle = current ? (j >= 8 ? css(GOLD) : css(ICE)) : '#2c2c58';
+      zx.strokeRect(bx, by, box, box);
+      const u = (box * 0.9) / Math.max(bw, bh);
+      const X = (x) => bx + box * 0.05 + (x - bounds.x0) * u, Y = (y) => by + box * 0.05 + (y - bounds.y0) * u;
+      // marks
+      zx.strokeStyle = 'rgba(255,255,255,0.6)'; zx.lineWidth = Math.max(1, dpr * 0.8);
+      for (const [, [x, y]] of ANCHORS) { zx.beginPath(); zx.arc(X(x), Y(y), Math.max(2 * dpr, u * 1.6), 0, Math.PI * 2); zx.stroke(); }
+      if (tried || current) {
+        // the grid's outline with its corners in their flood colours, and the three anchor lights
+        const P = cc.map((k) => [X(planeX[o][k]), Y(planeY[o][k])]);
+        zx.fillStyle = 'rgba(120,120,200,0.18)'; zx.strokeStyle = 'rgba(160,160,220,0.6)';
+        zx.beginPath(); zx.moveTo(...P[0]); zx.lineTo(...P[1]); zx.lineTo(...P[3]); zx.lineTo(...P[2]); zx.closePath(); zx.fill(); zx.stroke();
+        P.forEach(([x, y], c) => { zx.fillStyle = css(CC_COL[c]); zx.beginPath(); zx.arc(x, y, Math.max(1.8 * dpr, u * 1.3), 0, Math.PI * 2); zx.fill(); });
+        anchorIdx.forEach((i) => { zx.fillStyle = '#ffffff'; zx.beginPath(); zx.arc(X(planeX[o][i]), Y(planeY[o][i]), Math.max(1.5 * dpr, u), 0, Math.PI * 2); zx.fill(); });
+      } else {
+        zx.font = font(box * 0.3, 700); zx.fillStyle = '#3a3a6e';
+        zx.textAlign = 'center'; zx.textBaseline = 'middle';
+        zx.fillText('?', bx + box / 2, by + box / 2);
+      }
+      zx.textAlign = 'center'; zx.textBaseline = 'top';
+      const nOk = fits[o].filter(Boolean).length, text = tried ? (nOk === 3 ? '✓ 3 of 3' : `✗ ${nOk} of 3`) : TURNS[o][0];
+      zx.font = font(fs, tried && nOk === 3 ? 700 : 400);
+      const tw = zx.measureText(text).width;
+      if (tw > cw * 0.94) zx.font = font((fs * cw * 0.94) / tw, tried && nOk === 3 ? 700 : 400);
+      zx.fillStyle = !tried ? '#5a5a7a' : nOk === 3 ? css(GOLD) : css(RED, 0.85);
+      zx.fillText(text, bx + box / 2, by + box + pad * 0.5);
+    }
+  }
+
+  function draw(now) {
+    if (!n || !GV) return;
+    drawMap(now);
+    drawThumbs(now);
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    return [
+      { terms: cc.map((k) => `${midD}<small>(from ${ids[k]})</small>`), sep: '=', value: BigInt(ids[mid]) },
+      { terms: ANCHORS.map(([lab, [x, y]]) => `${lab}<small>→${x},${y}</small>`), sep: '·',
+        tail: `<span class="x">⇒</span><span class="f">${TURNS[match][0]}</span>`, value: `${answer[0]},${answer[1]}` },
+    ];
+  }
+
+  AoC.start({
+    day: 6,
+    parse,
+    load: setData,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    playTick: setDur,
+    step: (now, sp) => {
+      setDur(sp);
+      // While playing, Part 2 waits for each move and check to finish (and for the last lights to land).
+      if (A.playing && idx >= N1 && now - birth[idx - 1] < (idx === N1 ? FLY : p2Dur)) return;
+      stepOne(now);
+    },
+    tail: () => p2Dur,
+    skip: () => { while (idx < N) { birth[idx] = -1e9; idx++; } },
+    frame: (now) => { if (n) renderDom(); draw(now); },
+    speed: (v) => { const s = Math.max(1, Math.round(Math.pow(60, v / 100))); return [s, `${s} layer${s === 1 ? '' : 's'} / s`]; },
+    recStart,
+    recSpeed: recSpeedAt,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  Both parts solved. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

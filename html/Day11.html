@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 11 Sprawling Warehouse</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  :root { --crys: #b98cff; }
+  .sub { color: var(--muted); max-width: 82ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+  .sub .c { color: var(--crys); }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 7.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1fr 1.15fr 1.15fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat .v .q { color: #44446a; text-shadow: none; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .prog h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .side .mag h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .prog, .mag { display: flex; flex-direction: column; min-height: 0; }
+  .listing { font-size: .74em; font-variant-numeric: tabular-nums; line-height: 1.55; }
+  .ln { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) 4.6em; gap: .4em; color: #55557a; white-space: nowrap; border-radius: 3px; }
+  .ln .no { text-align: right; color: #3c3c66; }
+  .ln .code { overflow: hidden; text-overflow: ellipsis; }
+  .ln .m { text-align: right; }
+  .ln.ran .code { color: #9a9ab8; }
+  .ln.ran .m { color: var(--gold); }
+  .ln.skip .code { color: #4a4a6e; text-decoration: line-through; text-decoration-color: #3c3c66; }
+  .ln.back .code { color: #9a9ab8; }
+  .ln.back .m { color: var(--ice); }
+  .ln.cur { background: #1b1b38; }
+  .ln.cur .code { color: var(--bright); }
+  .ln.cur .no { color: var(--text); }
+  .code .k { color: var(--crys); }
+  #zoom { display: block; width: 100%; height: 118px; }
+  .mag .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 4.6em; font-variant-numeric: tabular-nums; }
+  .cap b { color: var(--text); font-weight: 400; }
+  .cap code { color: var(--text); }
+  .cap .g { color: var(--gold); }
+  .cap .i { color: var(--ice); }
+  .cap .c { color: var(--crys); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; margin-left: .3ch; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .85fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .listing { font-size: .8em; }
+  body.rec #zoom { height: 5.4em; }
+  body.rec .mag .cap { min-height: 4.2em; }
+  body.rec .side .note { display: none; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 11: Sprawling Warehouse. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/11/input" target="_blank" rel="noopener">adventofcode.com/2026/day/11/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day11.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day11.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (lines like: acc = acc + 48 if acc < 460)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Run (or undo) the next instruction">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="50" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Moving
+          <select id="recDur">
+            <option value="20" selected>20 s</option>
+            <option value="24">24 s</option>
+            <option value="28">28 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 11: Sprawling Warehouse ---</span><span class="credit">solved in Python: run forwards, then undo the program on ranges</span></h1>
+        <p class="sub">The logistics software has one register, <code>acc</code>, and two instructions, each with an optional <span class="c">condition</span>.
+          Every row of the map is the value <b>before</b> one instruction, on a symmetric log scale.
+          Part 1 runs item <span class="g">2026</span> from the top row to the bottom. Part 2 asks the reverse: which starting values end at 2026?
+          It <span class="i">undoes</span> the program from the bottom up on whole ranges of values, keeping both branches of every condition.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">Instruction</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k">Part 1 · acc</div><div class="v" id="sP1">?</div></div>
+        <div class="stat p2"><div class="k" id="sP2K">Part 2 · IDs ending at 2026</div><div class="v" id="sP2">?</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="One row per instruction: the accumulator's path down the program for Part 1, and the ranges of starting values that end at 2026 growing up from the bottom for Part 2"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel prog"><h2>📜 Program</h2>
+            <div class="listing" id="listing"></div></div>
+          <div class="panel mag"><h2 id="magTitle">🔍 Close-up</h2>
+            <canvas id="zoom" aria-label="The current instruction on a linear scale"></canvas>
+            <div class="cap" id="cap">Press Play to start.</div>
+            <div class="note">The map uses a log scale; the close-up is linear. In Part 2 the program shows how many ranges are left after each undo.</div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Location ID for item number 2026</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Location IDs that produce item number 2026</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>run</code> (each instruction in order, skipped when its condition is false) and <code>preimage</code> (the program walked backwards
+    on sorted, merged integer ranges: <code>acc + X</code> shifts them, <code>X - acc</code> mirrors them, and a condition keeps the undone ranges where it holds
+    plus the unchanged ranges where it fails), with the count as BigInt.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], CRYS = [185, 140, 255];
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const ITEM = 2026;
+  const MOVE_MS = reduceMotion ? 0 : 280;
+  const HOLD_OUT = 1000, HOLD_IN = 500, REC_HOLD_OUT = 700, REC_HOLD_IN = 350;
+  const SHOW_MS = 1200, REC_SLOW = 2.5, REC_SLOW_N = 4;
+  const LINES = 11;
+
+  // ---------------- state ----------------
+  let prog = [], L = 0, trace = [], ran = [], levels = [], measure = [], answer1 = 0n, answer2 = 0n;
+  let N = 0, N1 = 0, idx = 0, birth = 0, dur = 0, holdUntil = 0;
+  let recSp = [1, 1], fastStart = 0, fastKey = '';
+
+  // ---------------- input ----------------
+  const LINE = /^acc = (?:acc \+ (-?\d+)|(-?\d+) - acc)(?: if acc ([<>]) (-?\d+))?$/;
+  function parse(text) {
+    const lines = text.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) throw new Error('The input is empty.');
+    return lines.map((line, k) => {
+      const m = LINE.exec(line);
+      if (!m) throw new Error(`Line ${k + 1} is not an instruction: "${line.slice(0, 60)}"`);
+      const num = (s) => {
+        if (s === undefined) return null;
+        const v = Number(s);
+        if (!Number.isSafeInteger(v) || Math.abs(v) > 1e15) throw new Error(`Line ${k + 1}: ${s} is too large for this page.`);
+        return v;
+      };
+      return { add: num(m[1]), sub: num(m[2]), op: m[3] || null, bound: num(m[4]), line };
+    });
+  }
+
+  const holds = (ins, a) => ins.op === null || (ins.op === '<' ? a < ins.bound : a > ins.bound);
+  const apply = (ins, a) => (ins.add !== null ? a + ins.add : ins.sub - a);
+
+  // Part 1 (mirrors run): every value of the accumulator on the way down
+  function run(start) {
+    trace = [start]; ran = [];
+    let a = start;
+    for (const ins of prog) {
+      const go = holds(ins, a);
+      ran.push(go);
+      if (go) a = apply(ins, a);
+      trace.push(a);
+    }
+  }
+
+  // Part 2 (mirrors preimage): ranges stored flat as [lo, hi, lo, hi, ...], sorted and merged
+  function clip(iv, lo, hi) {
+    const out = [];
+    for (let k = 0; k < iv.length; k += 2) {
+      const a = Math.max(iv[k], lo), b = Math.min(iv[k + 1], hi);
+      if (a <= b) out.push(a, b);
+    }
+    return out;
+  }
+  function merge(x, y) {   // both sorted; join overlapping or adjacent ranges
+    const out = [];
+    let i = 0, j = 0;
+    while (i < x.length || j < y.length) {
+      let lo, hi;
+      if (j >= y.length || (i < x.length && x[i] <= y[j])) { lo = x[i]; hi = x[i + 1]; i += 2; }
+      else { lo = y[j]; hi = y[j + 1]; j += 2; }
+      const n = out.length;
+      if (n && lo <= out[n - 1] + 1) out[n - 1] = Math.max(out[n - 1], hi);
+      else out.push(lo, hi);
+    }
+    return Float64Array.from(out);
+  }
+  function preimage(target) {
+    let cur = Float64Array.of(target, target);
+    levels = new Array(L + 1);
+    levels[L] = cur;
+    for (let i = L - 1; i >= 0; i--) {
+      const ins = prog[i], n = cur.length, before = new Float64Array(n);
+      if (ins.add !== null) for (let k = 0; k < n; k++) before[k] = cur[k] - ins.add;
+      else for (let k = 0; k < n; k += 2) { before[k] = ins.sub - cur[n - 1 - k]; before[k + 1] = ins.sub - cur[n - 2 - k]; }   // mirrored, so reversed
+      if (ins.op === null) cur = merge(before, []);
+      else if (ins.op === '<') cur = merge(clip(before, -Infinity, ins.bound - 1), clip(cur, ins.bound, Infinity));
+      else cur = merge(clip(before, ins.bound + 1, Infinity), clip(cur, -Infinity, ins.bound));
+      for (let k = 0; k < cur.length; k++) if (!Number.isSafeInteger(cur[k])) throw new Error('The ranges grew too large to track exactly here.');
+      levels[i] = cur;
+    }
+    measure = levels.map((iv) => { let s = 0n; for (let k = 0; k < iv.length; k += 2) s += BigInt(iv[k + 1] - iv[k] + 1); return s; });
+  }
+
+  function load(data, label) {
+    prog = data; L = prog.length;
+    run(ITEM);
+    if (!trace.every(Number.isSafeInteger)) throw new Error('The accumulator grew too large to track exactly here.');
+    preimage(ITEM);
+    answer1 = BigInt(trace[L]);
+    answer2 = measure[0];
+    N1 = L; N = L + L + 1;         // Part 1: one step per instruction; Part 2: the target row, then one undo per instruction
+    scaleSetup();
+    $('#sourceTxt').textContent = `Input: ${label} · ${L} instructions · ${prog.filter((p) => p.op).length} conditional`;
+  }
+
+  // ---------------- number formatting ----------------
+  const fmt = (n) => BigInt(n).toLocaleString('en-US');
+  const cfmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
+  const short = (n) => (Math.abs(n) < 1e4 ? String(n) : cfmt.format(n)).replace('-', '−');
+  const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const pow10 = (k) => `10${String(k).split('').map((d) => SUP[d]).join('')}`;
+  function codeHtml(ins) {
+    const body = ins.add !== null ? `acc + ${short(ins.add)}` : `${short(ins.sub)} − acc`;
+    return `acc = ${body}${ins.op ? ` <span class="k">if ${ins.op} ${short(ins.bound)}</span>` : ''}`;
+  }
+
+  // ---------------- symmetric log scale ----------------
+  const SC = 1000;
+  const U = (x) => Math.sign(x) * Math.log10(1 + Math.abs(x) / SC);
+  let uMax = 1, ticks = [];
+  function scaleSetup() {
+    let m = 1e4;
+    for (const v of trace) m = Math.max(m, Math.abs(v));
+    for (const iv of levels) m = Math.max(m, Math.abs(iv[0]), Math.abs(iv[iv.length - 1]));
+    const top = Math.ceil(Math.log10(m));
+    uMax = U(10 ** top);
+    ticks = [];
+    for (let k = top; k >= 4; k -= 2) ticks.push(k);
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  const base = document.createElement('canvas'), bx = base.getContext('2d');
+  const layer = document.createElement('canvas'), lx = layer.getContext('2d');
+  let W = 0, H = 0, ZW = 0, ZH = 0, pL = 0, pT = 0, pW = 0, pH = 0, rowH = 1, fs = 12, spr = null;
+  let zoomKey = '';
+  const zoomBuf = document.createElement('canvas'), zbx = zoomBuf.getContext('2d');
+
+  function makeGlow(rgb) {
+    const R = 24, c = document.createElement('canvas');
+    c.width = c.height = R * 2;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(R, R, 0, R, R, R);
+    gr.addColorStop(0, css(rgb, 0.8)); gr.addColorStop(0.4, css(rgb, 0.25)); gr.addColorStop(1, css(rgb, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, R * 2, R * 2);
+    return c;
+  }
+
+  const X = (v) => pL + ((U(v) + uMax) / (2 * uMax)) * pW;
+  const Y = (i) => pT + (i + 0.5) * rowH;
+
+  function layout() {
+    if (!prog.length) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.max(420, Math.min(Math.round(cw * 0.8), 660));
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = base.width = layer.width = Math.round(cw * dpr);
+    H = cv.height = base.height = layer.height = Math.round(ch * dpr);
+    ZW = zc.width = zoomBuf.width = Math.round(zc.clientWidth * dpr);
+    ZH = zc.height = zoomBuf.height = Math.round(zc.clientHeight * dpr);
+    if (!spr) spr = { gold: makeGlow(GOLD), ice: makeGlow(ICE) };
+    fs = Math.max(10, 11 * dpr);
+    pL = fs * 3.2; pT = fs * 2.2; pW = W - pL - fs * 0.8; pH = H - pT - fs * 1.9;
+    rowH = pH / (L + 1);
+    drawBase();
+    drawLayer();
+    zoomKey = '';
+  }
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layout()).observe(zc);
+
+  function drawBase() {
+    const g = bx;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#0c0c1f'; g.fillRect(pL, pT, pW, pH);
+    // shelves: a faint line every row when there is room, a stronger one every 16
+    for (let i = 0; i <= L; i++) {
+      const y = Math.round(pT + i * rowH) + 0.5;
+      if (i % 16 === 0 || rowH >= 4 * dpr) {
+        g.fillStyle = i % 16 === 0 ? 'rgba(80,80,140,0.35)' : 'rgba(60,60,110,0.12)';
+        g.fillRect(pL, y, pW, Math.max(1, dpr * 0.6));
+      }
+    }
+    // axis: zero and powers of ten on both sides
+    g.font = `400 ${Math.round(fs)}px "Source Code Pro", ui-monospace, monospace`;
+    g.textBaseline = 'top'; g.textAlign = 'center';
+    const tick = (v, label) => {
+      const x = Math.round(X(v)) + 0.5;
+      g.fillStyle = v === 0 ? 'rgba(160,160,210,0.4)' : 'rgba(90,90,150,0.28)';
+      g.fillRect(x, pT, Math.max(1, dpr * 0.7), pH);
+      g.fillStyle = '#6a6a90';
+      const w = g.measureText(label).width;
+      g.fillText(label, Math.min(W - w / 2 - 2, Math.max(w / 2 + 2, x)), pT + pH + fs * 0.4);
+    };
+    tick(0, '0');
+    for (const k of ticks) { tick(10 ** k, pow10(k)); tick(-(10 ** k), `−${pow10(k)}`); }
+    // row numbers
+    g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = '#55557a';
+    for (let i = 0; i <= L; i += 16) g.fillText(`#${i}`, pL - fs * 0.4, Y(i));
+    // conditions: a violet tick at the bound, with a stub towards the side where it holds
+    g.strokeStyle = css(CRYS, 0.6); g.lineWidth = Math.max(1, dpr);
+    prog.forEach((ins, i) => {
+      if (!ins.op) return;
+      const x = X(ins.bound), y = Y(i), h = Math.max(1.5 * dpr, rowH * 0.42), s = ins.op === '<' ? -1 : 1;
+      g.beginPath(); g.moveTo(x, y - h); g.lineTo(x, y + h); g.moveTo(x, y); g.lineTo(x + s * Math.max(4 * dpr, fs * 0.5), y); g.stroke();
+    });
+  }
+
+  // Part 2 ranges of every row, rasterized once per layout: coverage of each pixel column
+  function drawLayer() {
+    lx.clearRect(0, 0, W, H);
+    const img = lx.createImageData(W, H), d = img.data;
+    const x0 = Math.floor(pL), x1 = Math.ceil(pL + pW), cov = new Float32Array(x1 - x0 + 2), hit = new Uint8Array(x1 - x0 + 2);
+    const gap = rowH >= 3 * dpr ? 1 : 0;
+    for (let i = 0; i <= L; i++) {
+      cov.fill(0); hit.fill(0);
+      const iv = levels[i];
+      for (let k = 0; k < iv.length; k += 2) {
+        const a = X(iv[k]) - x0, b = Math.max(a, X(iv[k + 1] + 1) - x0);
+        const pa = Math.floor(a), pb = Math.min(cov.length - 1, Math.floor(b));
+        for (let p = pa; p <= pb; p++) { cov[p] += Math.min(b, p + 1) - Math.max(a, p); hit[p] = 1; }
+      }
+      const ya = Math.round(pT + i * rowH), yb = Math.max(ya + 1, Math.round(pT + (i + 1) * rowH) - gap);
+      for (let p = 0; p < cov.length; p++) {
+        if (!hit[p]) continue;
+        const al = Math.round(255 * (0.45 + 0.55 * Math.min(1, cov[p])));
+        for (let y = ya; y < yb && y < H; y++) {
+          const o = (y * W + x0 + p) * 4;
+          d[o] = ICE[0]; d[o + 1] = ICE[1]; d[o + 2] = ICE[2]; d[o + 3] = al;
+        }
+      }
+    }
+    lx.putImageData(img, 0, 0);
+  }
+
+  // ---------------- views ----------------
+  // idx 0..L: Part 1, the accumulator has passed idx instructions; idx L+1+k: Part 2, rows L-k..L are known
+  const view = (k) => (k <= N1 ? { part: 1, t: k } : { part: 2, t: k - N1 - 1 });
+
+  // ---------------- stepping ----------------
+  function reset() { idx = 0; holdUntil = 0; dur = 0; lastKey = ''; zoomKey = ''; }
+
+  function step(now, sp) {
+    if (sp > 0 && now < holdUntil) return;      // pause between the parts (the Step button ignores it)
+    idx++;
+    birth = now;
+    dur = sp > 0 ? Math.min(MOVE_MS, 850 / sp) : MOVE_MS;
+    if (sp > 0) holdUntil = idx === N1 ? now + (A.rec ? REC_HOLD_OUT : HOLD_OUT) : idx === N1 + 1 ? now + (A.rec ? REC_HOLD_IN : HOLD_IN) : 0;
+  }
+
+  function recStart(recDur) {
+    const slow = REC_SLOW_N / REC_SLOW + 0.6;
+    const t1 = recDur * 0.42 - REC_HOLD_OUT / 1000 - slow, t2 = recDur * 0.58 - REC_HOLD_IN / 1000 - slow;
+    recSp = [(N1 - REC_SLOW_N) / Math.max(1, t1), (N - N1 - REC_SLOW_N) / Math.max(1, t2)];
+    fastStart = 0; fastKey = '';
+  }
+  function recSpeed(now) {
+    if (now < holdUntil) return 30;            // keep stepping through the pause; step() ignores it
+    const part = idx < N1 ? 1 : 2, local = part === 1 ? idx : idx - N1;
+    if (local < REC_SLOW_N) return REC_SLOW;
+    const fast = recSp[part - 1];
+    if (fastKey !== `${part}`) { fastKey = `${part}`; fastStart = now; }
+    const t = Math.min(1, (now - fastStart) / 1200);
+    return REC_SLOW + (fast - REC_SLOW) * t * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  const isFin = () => idx >= N && A.phase !== 'stream';
+  let lastKey = '';
+
+  function renderDom() {
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const v = view(idx), fin = isFin();
+
+    $('#sBar').style.width = `${(100 * idx) / Math.max(1, N)}%`;
+    if (fin) { $('#sPhaseK').textContent = 'Both parts'; $('#sPhase').innerHTML = `${L} / ${L}<small> twice</small> ★`; }
+    else if (v.part === 1) { $('#sPhaseK').textContent = 'Part 1 · run'; $('#sPhase').innerHTML = `${v.t}<small> / ${L}</small>`; }
+    else { $('#sPhaseK').textContent = 'Part 2 · undone'; $('#sPhase').innerHTML = `${v.t}<small> / ${L}</small>`; }
+    $('#sP1').textContent = fmt(trace[v.part === 1 ? v.t : L]);
+    const row = v.part === 2 ? L - v.t : -1;
+    $('#sP2').innerHTML = v.part === 2 ? fmt(measure[row]) : '<span class="q">?</span>';
+    $('#sP2K').textContent = v.part === 2 && v.t < L ? `Part 2 · values at row #${row}` : 'Part 2 · IDs ending at 2026';
+
+    // program listing: a window around the current instruction
+    const cur = v.part === 1 ? Math.min(L - 1, Math.max(0, v.t - 1)) : Math.max(0, L - Math.max(1, v.t));
+    const from = Math.max(0, Math.min(cur - Math.floor(LINES / 2), L - LINES));
+    let s = '';
+    for (let i = from; i < Math.min(L, from + LINES); i++) {
+      let cls = '', m = '';
+      if (v.part === 1) {
+        if (i < v.t) { cls = ran[i] ? 'ran' : 'skip'; m = ran[i] ? '✓ ran' : 'skip'; }
+      } else if (i >= L - v.t) { cls = 'back'; const r = levels[i].length / 2; m = fmt(r); }
+      else { cls = ran[i] ? 'ran' : 'skip'; }
+      const isCur = !fin && i === cur && (v.part === 2 ? v.t > 0 : v.t > 0);
+      s += `<div class="ln ${cls}${isCur ? ' cur' : ''}"><span class="no">#${i}</span><span class="code">${codeHtml(prog[i])}</span><span class="m">${m}</span></div>`;
+    }
+    $('#listing').innerHTML = s;
+
+    const cap = $('#cap');
+    $('#magTitle').textContent = v.part === 1 ? '🔍 Close-up' : '🔍 Row close-up';
+    if (fin) {
+      cap.innerHTML = `Item 2026 is at location <span class="g">${fmt(answer1)}</span>. Going backwards, <span class="i">${fmt(levels[0].length / 2)} ranges</span> `
+        + `hold all <span class="i">${fmt(answer2)}</span> location IDs that lead to 2026.`;
+    } else if (v.part === 1) {
+      if (v.t === 0) cap.innerHTML = `The accumulator starts at item number <span class="g">2026</span>, top left of the map. Press Play.`;
+      else {
+        const i = v.t - 1, ins = prog[i];
+        cap.innerHTML = `<b>#${i}</b> ${ins.op ? `acc ${ins.op} ${short(ins.bound)} is <b>${ran[i]}</b>, so ` : ''}`
+          + (ran[i] ? `${ins.add !== null ? 'add' : 'mirror'}: <span class="g">${short(trace[i])} → ${short(trace[i + 1])}</span>` : `<span class="c">skipped</span>; acc stays ${short(trace[i])}`)
+          + (v.t === L ? `. <span class="g">Location ${fmt(answer1)}.</span>` : '');
+      }
+    } else if (v.t === 0) {
+      cap.innerHTML = `Part 2 starts from the end: only <span class="g">2026</span> may come out of the bottom row. Now undo the program, one instruction at a time.`;
+    } else {
+      const i = L - v.t, ins = prog[i], r = levels[i].length / 2;
+      cap.innerHTML = `<b>Undo #${i}</b>: ${ins.add !== null ? `shift by ${short(-ins.add)}` : `mirror around ${short(ins.sub / 2)}`}`
+        + (ins.op ? `, only where acc ${ins.op} ${short(ins.bound)}; <span class="c">the rest pass through unchanged</span>` : '')
+        + `. <span class="i">${fmt(r)} range${r === 1 ? '' : 's'}</span>.`;
+    }
+  }
+
+  // ---------------- drawing ----------------
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+
+  function drawMap(now) {
+    const v = view(idx), p = dur > 0 ? clamp01((now - birth) / dur) : 1, e = 1 - (1 - p) * (1 - p);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(base, 0, 0);
+
+    // Part 2: the known rows, the newest fading in, with a scan line along it
+    if (v.part === 2) {
+      const top = L - v.t;
+      const yTop = Math.round(pT + top * rowH), yNext = Math.round(pT + (top + 1) * rowH), yEnd = Math.round(pT + (L + 1) * rowH) + 1;
+      if (yEnd > yNext) ctx.drawImage(layer, 0, yNext, W, yEnd - yNext, 0, yNext, W, yEnd - yNext);
+      ctx.globalAlpha = e;
+      ctx.drawImage(layer, 0, yTop, W, Math.max(1, yNext - yTop), 0, yTop, W, Math.max(1, yNext - yTop));
+      ctx.globalAlpha = 1;
+      if (idx < N) {
+        ctx.fillStyle = css(ICE, 0.18 * (1 - 0.5 * e));
+        ctx.fillRect(pL, yTop - rowH * 0.5, pW, rowH * 2);
+      }
+    }
+
+    // Part 1: the accumulator's path (dimmed during Part 2)
+    const t = v.part === 1 ? v.t : L;
+    const pt = (k) => [X(trace[k]), Y(k)];
+    const [cx, cy] = t === 0 ? pt(0) : (() => { const [ax, ay] = pt(t - 1), [bx2, by] = pt(t), q = v.part === 1 ? e : 1; return [ax + (bx2 - ax) * q, ay + (by - ay) * q]; })();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = css(GOLD, v.part === 1 ? 0.8 : 0.13); ctx.lineWidth = Math.max(1.3 * dpr, rowH * 0.25);
+    ctx.beginPath(); ctx.moveTo(...pt(0));
+    for (let k = 1; k < t; k++) ctx.lineTo(...pt(k));
+    ctx.lineTo(cx, cy); ctx.stroke();
+    if (v.part === 1) {
+      const sz = Math.max(28 * dpr, rowH * 8);
+      ctx.drawImage(spr.gold, cx - sz / 2, cy - sz / 2, sz, sz);
+      ctx.fillStyle = '#fff6cc';
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(3 * dpr, rowH * 0.6), 0, Math.PI * 2); ctx.fill();
+      label(short(trace[t]), cx, cy, GOLD);
+    }
+
+    // the target at the bottom, and the answer row at the top once Part 2 is done
+    const ty = Y(L), tx = X(ITEM);
+    ctx.fillStyle = css(GOLD, v.part === 2 ? 1 : 0.6);
+    ctx.beginPath(); ctx.moveTo(tx, ty - 5 * dpr); ctx.lineTo(tx + 5 * dpr, ty); ctx.lineTo(tx, ty + 5 * dpr); ctx.lineTo(tx - 5 * dpr, ty); ctx.fill();
+    if (v.part === 2 && v.t === 0) label('2026', tx, ty, GOLD);
+    if (v.part === 2 && v.t === L) {
+      const sz = Math.max(30 * dpr, rowH * 10), y0 = Y(0);
+      ctx.globalAlpha = 0.5 + 0.5 * e;
+      for (let x = pL; x < pL + pW; x += sz * 0.5) {
+        ctx.drawImage(spr.ice, x - sz / 2, y0 - sz / 2, sz, sz);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // corner label
+    ctx.font = `400 ${Math.round(fs)}px "Source Code Pro", ui-monospace, monospace`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    const lbl = v.part === 1 ? `Part 1 · run item 2026 downwards` : `Part 2 · undo upwards from 2026`, lw = ctx.measureText(lbl).width;
+    ctx.fillStyle = 'rgba(10,10,28,0.75)'; ctx.fillRect(0, 0, lw + fs, fs * 1.5);
+    ctx.fillStyle = v.part === 1 ? css(GOLD, 0.9) : css(ICE, 0.9); ctx.fillText(lbl, fs * 0.5, fs * 0.25);
+  }
+
+  function label(text, x, y, rgb) {
+    ctx.font = `400 ${Math.round(fs)}px "Source Code Pro", ui-monospace, monospace`;
+    const w = ctx.measureText(text).width, right = x + fs + w < pL + pW;
+    const lx2 = right ? x + fs * 0.9 : x - fs * 0.9 - w - fs * 0.6;
+    ctx.fillStyle = 'rgba(10,10,28,0.8)'; ctx.fillRect(lx2, y - fs * 0.75, w + fs * 0.6, fs * 1.5);
+    ctx.fillStyle = css(rgb); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, lx2 + fs * 0.3, y);
+  }
+
+  // ---------------- close-up (linear scale) ----------------
+  function zoomRange(vals) {
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 20) { const m = (lo + hi) / 2; lo = m - 10; hi = m + 10; }
+    const pad = (hi - lo) * 0.08;
+    return [lo - pad, hi + pad];
+  }
+
+  function zoomAxis(g, lo, hi, y) {
+    const zf = Math.max(9, 10 * dpr), Z = (v) => ((v - lo) / (hi - lo)) * ZW;
+    g.font = `400 ${Math.round(zf)}px "Source Code Pro", ui-monospace, monospace`;
+    g.fillStyle = 'rgba(120,120,180,0.5)'; g.fillRect(0, y, ZW, Math.max(1, dpr));
+    return { Z, zf };
+  }
+
+  function boundShade(g, Z, ins, y0, y1, on) {
+    const xb = Z(ins.bound);
+    g.fillStyle = css(CRYS, on ? 0.13 : 0.06);
+    if (ins.op === '<') g.fillRect(0, y0, Math.max(0, Math.min(ZW, xb)), y1 - y0);
+    else g.fillRect(Math.max(0, xb), y0, ZW - Math.max(0, xb), y1 - y0);
+    if (xb >= 0 && xb <= ZW) { g.fillStyle = css(CRYS, 0.8); g.fillRect(Math.round(xb), y0, Math.max(1, dpr), y1 - y0); }
+  }
+
+  function drawZoom(now) {
+    if (!ZW || !ZH) return;
+    const v = view(idx), p = dur > 0 ? clamp01((now - birth) / dur) : 1, e = 1 - (1 - p) * (1 - p);
+    const g = zx;
+    g.clearRect(0, 0, ZW, ZH);
+    g.fillStyle = '#0c0c1f'; g.fillRect(0, 0, ZW, ZH);
+    const yAx = ZH * 0.62;
+
+    if (v.part === 1) {
+      const i = Math.max(0, v.t - 1), ins = prog[i], before = trace[i], after = v.t ? trace[i + 1] : before;
+      const vals = [before, after];
+      if (ins.op && Math.abs(ins.bound - before) < Math.abs(before) * 4 + 1e4) vals.push(ins.bound);
+      if (ins.sub !== null && v.t) vals.push(ins.sub / 2);
+      const [lo, hi] = zoomRange(vals), { Z, zf } = zoomAxis(g, lo, hi, yAx);
+      if (ins.op && v.t) boundShade(g, Z, ins, ZH * 0.12, yAx, ran[i]);
+      if (ins.sub !== null && v.t && ran[i]) {
+        const xm = Z(ins.sub / 2);
+        g.setLineDash([3 * dpr, 3 * dpr]); g.strokeStyle = 'rgba(200,200,230,0.45)'; g.lineWidth = Math.max(1, dpr);
+        g.beginPath(); g.moveTo(xm, ZH * 0.12); g.lineTo(xm, yAx); g.stroke(); g.setLineDash([]);
+      }
+      const xb = Z(before), xa = Z(after);
+      if (v.t && ran[i]) {   // an arc from before to after
+        const xm = xb + (xa - xb) * e, h = Math.min(ZH * 0.45, Math.abs(xa - xb) * 0.5 + 6 * dpr);
+        g.strokeStyle = css(GOLD, 0.8); g.lineWidth = Math.max(1.5, 1.6 * dpr);
+        g.beginPath();
+        for (let k = 0; k <= 24; k++) { const q = (k / 24) * e, x = xb + (xa - xb) * q; g[k ? 'lineTo' : 'moveTo'](x, yAx - Math.sin(Math.PI * q) * h); }
+        g.stroke();
+        g.fillStyle = '#fff6cc'; g.beginPath(); g.arc(xm, yAx - Math.sin(Math.PI * e) * h, 3.5 * dpr, 0, Math.PI * 2); g.fill();
+      }
+      g.strokeStyle = '#9a9ab8'; g.lineWidth = Math.max(1, dpr);
+      g.beginPath(); g.arc(xb, yAx, 4 * dpr, 0, Math.PI * 2); g.stroke();
+      if (!v.t || !ran[i] || e >= 1) { g.fillStyle = css(GOLD); g.beginPath(); g.arc(xa, yAx, 4 * dpr, 0, Math.PI * 2); g.fill(); }
+      // labels below the axis
+      g.textBaseline = 'top';
+      const lab = (txt, x, col) => { const w = g.measureText(txt).width; g.fillStyle = col; g.textAlign = 'left'; g.fillText(txt, Math.min(ZW - w - 2, Math.max(2, x - w / 2)), yAx + zf * 0.6); };
+      if (!v.t || !ran[i]) lab(short(before), xb, css(GOLD));
+      else if (Math.abs(xa - xb) < zf * 6) lab(`${short(before)} → ${short(after)}`, (xa + xb) / 2, css(GOLD));
+      else { lab(short(before), xb, '#9a9ab8'); lab(short(after), xa, css(GOLD)); }
+      g.textBaseline = 'top'; g.textAlign = 'left'; g.fillStyle = '#6a6a90';
+      g.fillText(v.t ? `#${i}${ins.op ? ` · violet: acc ${ins.op} ${short(ins.bound)}` : ''}` : 'start', 3, 3);
+      return;
+    }
+
+    // Part 2: the newest row on its own linear scale, rasterized once per row
+    const row = L - v.t, iv = levels[row], key = `${row}|${ZW}|${ZH}`;
+    const [lo, hi] = zoomRange([iv[0], iv[iv.length - 1] + 1]);
+    if (zoomKey !== key) {
+      zoomKey = key;
+      zbx.clearRect(0, 0, ZW, ZH);
+      const cov = new Float32Array(ZW + 1), hit = new Uint8Array(ZW + 1), sc = ZW / (hi - lo);
+      for (let k = 0; k < iv.length; k += 2) {
+        const a = (iv[k] - lo) * sc, b = Math.max(a, (iv[k + 1] + 1 - lo) * sc);
+        for (let q = Math.floor(a); q <= Math.min(ZW, Math.floor(b)); q++) { cov[q] += Math.min(b, q + 1) - Math.max(a, q); hit[q] = 1; }
+      }
+      for (let q = 0; q <= ZW; q++) {
+        if (!hit[q]) continue;
+        zbx.fillStyle = css(ICE, 0.45 + 0.55 * Math.min(1, cov[q]));
+        zbx.fillRect(q, ZH * 0.3, 1, yAx - ZH * 0.3);
+      }
+    }
+    const { Z, zf } = zoomAxis(g, lo, hi, yAx);
+    const ins = row < L ? prog[row] : null;
+    if (ins && ins.op) boundShade(g, Z, ins, ZH * 0.12, yAx, true);
+    g.globalAlpha = e; g.drawImage(zoomBuf, 0, 0); g.globalAlpha = 1;
+    g.textBaseline = 'top'; g.fillStyle = '#9a9ab8';
+    g.textAlign = 'left'; g.fillText(short(iv[0]), 2, yAx + zf * 0.6);
+    g.textAlign = 'right'; g.fillText(short(iv[iv.length - 1]), ZW - 2, yAx + zf * 0.6);
+    g.textAlign = 'left'; g.fillStyle = '#6a6a90';
+    const r = iv.length / 2;
+    g.fillText(`row #${row} · ${fmt(r)} range${r === 1 ? '' : 's'} · ${short(Number(measure[row]))} values`, 3, 3);
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    return [
+      { terms: ['2026', `${L} instructions<small>(${ran.filter(Boolean).length} ran)</small>`], sep: '→', value: answer1 },
+      { terms: ['2026', `${L} instructions undone`, `${fmt(levels[0].length / 2)} ranges`], sep: '→', value: answer2 },
+    ];
+  }
+
+  AoC.start({
+    day: 11,
+    parse,
+    load,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    step,
+    stepSpeed: -1,
+    skip: () => { idx = N; dur = 0; },
+    frame: (now) => { if (!prog.length) return; renderDom(); if (W) { drawMap(now); drawZoom(now); } },
+    speed: (v) => { const sp = 1.5 * Math.pow(100, v / 100); return [sp, `${sp < 10 ? sp.toFixed(1) : Math.round(sp)} rows / s`]; },
+    recStart,
+    recSpeed,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  Every copy of pi located, down to the last digit. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

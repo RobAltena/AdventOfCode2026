@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 3 Foggy Forest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub .t { color: #5fdc7a; }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 9.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .zoom h2 { color: #5fdc7a; text-shadow: 0 0 6px rgba(95, 220, 122, .5); }
+  .side .tilt h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .tilt h2.p1 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .zoom { display: flex; flex-direction: column; min-height: 0; }
+  .zoom-box { position: relative; aspect-ratio: 1; }
+  #zoom { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .zoom .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 3em; font-variant-numeric: tabular-nums; }
+  .zoom .cap b { color: var(--text); font-weight: 400; }
+  .zoom .cap .g { color: var(--gold); }
+  .zoom .cap .i { color: var(--ice); }
+  .side ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .22em; }
+  .side li { display: grid; grid-template-columns: 6.5ch 1fr 4.5ch; gap: .55em; align-items: center; font-variant-numeric: tabular-nums; }
+  .side li .lab { color: var(--muted); }
+  .side li .c { color: var(--muted); text-align: right; }
+  .side li.hot .c, .side li.hot .lab { color: var(--bright); }
+  .track { height: .55em; background: #1d1d38; border-radius: .3em; overflow: hidden; }
+  .track span { display: block; height: 100%; width: 0; border-radius: .3em; transition: width .12s linear; background: var(--ice); box-shadow: 0 0 5px rgba(127, 212, 255, .6); }
+  .side li.axis .track span { background: var(--gold); box-shadow: 0 0 5px rgba(255, 216, 77, .6); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .zoom { flex: 1; }
+  body.rec .zoom-box { aspect-ratio: auto; flex: 1; min-height: 0; }
+  body.rec .side .note { display: none; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+    .track span { transition: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 3: Foggy Forest. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/3/input" target="_blank" rel="noopener">adventofcode.com/2026/day/3/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day3.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day3.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (a grid of # and .)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Find the next square">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="55" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Search phase
+          <select id="recDur">
+            <option value="14">14 s</option>
+            <option value="20" selected>20 s</option>
+            <option value="26">26 s</option>
+            <option value="40">40 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 3: Foggy Forest ---</span><span class="credit">solved in Python with row bitmasks</span></h1>
+        <p class="sub">Is this forest artificial? Count every square whose four corners are all <span class="t">trees</span>.
+          Part 1 wants <span class="g">grid-aligned squares</span>; Part 2 counts squares at <span class="i">any rotation</span>, found by trying every side vector.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">Scanning</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k">Part 1 squares</div><div class="v" id="sP1">0</div></div>
+        <div class="stat p2"><div class="k">Part 2 squares</div><div class="v" id="sP2">0</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="Map of the forest; each square found is outlined between its four corner trees, gold for grid-aligned and icy blue for rotated"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel zoom"><h2>🔍 Latest square</h2>
+            <div class="zoom-box" id="zoomBox"><canvas id="zoom" aria-label="Close-up of the most recently found square"></canvas></div>
+            <div class="cap" id="zoomCap">Press Play to start searching.</div></div>
+          <div class="panel tilt"><h2 id="tiltH">★ Squares by tilt</h2><ol id="tiltList"></ol>
+            <div class="note">A square's tilt is the angle of the side vector v = (dr, dc) it was found with: 0° is grid-aligned.</div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Grid-aligned squares, by side length</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Squares at any rotation, by tilt</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors Part 1’s loop over pairs of trees in a row (checked k rows down) and <code>count_any_squares</code>: for each side vector v = (dr, dc) with dc ≥ 1, dr ≥ 0, test corners p, p+v, p+w, p+v+w with w = (dc, −dr).</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], TREE = [95, 220, 122];
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const TILTS = ['0°', '0–15°', '15–30°', '30–45°', '45–60°', '60–75°', '75–90°'];
+  const SIDES = [[1, 9], [10, 19], [20, 39], [40, 69], [70, Infinity]];
+
+  // ---------------- state ----------------
+  let R = 0, C = 0, tree = null, nTrees = 0;
+  let ev = [], N1 = 0, N = 0;       // ev[i] = { part, r, c, dr, dc, tilt }; part-1 squares first, then part 2
+  let total1 = 0n, total2 = 0n;
+  let idx = 0;                      // squares found so far (over both parts)
+  let birth = null;                 // time each square was found, for the trace-in animation
+  let drawDur = 400;
+  const SHOW_MS = 2600;
+
+  // recording pace
+  let recFast1 = 0, recFast2 = 0, fastStart = 0, fastPart = 0;
+  const REC_SLOW = 2.2, REC_SLOW_N = 5;  // the first few squares of each part play slowly
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const lines = text.split(/\s+/).filter(Boolean); // Python: read_text().split()
+    if (!lines.length) throw new Error('The input is empty.');
+    for (let r = 0; r < lines.length; r++) {
+      const bad = lines[r].search(/[^#.]/);
+      if (bad >= 0) throw new Error(`"${JSON.stringify(lines[r][bad]).slice(1, -1)}" on line ${r + 1} isn't a tree (#) or ground (.).`);
+    }
+    return lines;
+  }
+  // ---------------- the puzzle (mirrors Python/Day3.py) ----------------
+  // Every square is found up front, in the order the Python loops find them; the animation only moves `idx`.
+  const tiltOf = (dr, dc) => (dr === 0 ? 0 : 1 + Math.min(5, Math.floor((Math.atan2(dr, dc) * 180) / Math.PI / 15)));
+
+  function solve(lines) {
+    R = lines.length;
+    C = Math.max(...lines.map((l) => l.length));
+    tree = new Uint8Array(R * C);
+    nTrees = 0;
+    lines.forEach((l, r) => { for (let c = 0; c < l.length; c++) if (l[c] === '#') { tree[r * C + c] = 1; nTrees++; } });
+    const has = (r, c) => r >= 0 && r < R && c >= 0 && c < C && tree[r * C + c] === 1;
+    const cols = lines.map((l) => { const a = []; for (let c = 0; c < l.length; c++) if (l[c] === '#') a.push(c); return a; });
+    ev = [];
+
+    // Part 1: every pair of trees in a row, then the row `right - left` further down.
+    for (let r = 0; r < R; r++) {
+      const cs = cols[r];
+      for (let i = 0; i < cs.length; i++) {
+        for (let j = i + 1; j < cs.length; j++) {
+          const left = cs[i], right = cs[j], bottom = r + right - left;
+          if (bottom < R && has(bottom, left) && has(bottom, right)) ev.push({ part: 1, r, c: left, dr: 0, dc: right - left, tilt: 0 });
+        }
+      }
+    }
+    N1 = ev.length;
+
+    // Part 2, count_any_squares: side vector v = (dr, dc), w = (dc, -dr); corners p, p+v, p+w, p+v+w.
+    const n = R;
+    for (let dc = 1; dc < n; dc++) {
+      for (let dr = 0; dr < n - dc; dr++) {
+        for (let r = 0; r < n - dr - dc; r++) {
+          for (const c of cols[r]) { // bits of the AND come out lowest column first
+            if (has(r + dr, c + dc) && has(r + dc, c - dr) && has(r + dr + dc, c + dc - dr)) ev.push({ part: 2, r, c, dr, dc, tilt: tiltOf(dr, dc) });
+          }
+        }
+      }
+    }
+    N = ev.length;
+    total1 = BigInt(N1);
+    total2 = BigInt(N - N1);
+    birth = new Float64Array(N);
+  }
+
+  // Corners in drawing order: p, p+v, p+v+w, p+w (as [row, col]).
+  function corners(e) {
+    return [[e.r, e.c], [e.r + e.dr, e.c + e.dc], [e.r + e.dr + e.dc, e.c + e.dc - e.dr], [e.r + e.dc, e.c - e.dr]];
+  }
+
+  function setData(lines, label) {
+    solve(lines);
+    $('#sourceTxt').textContent = `Input: ${label} · ${R}×${C} map · ${nTrees} trees · ${N1} + ${N - N1} squares to find`;
+    buildLists();
+  }
+
+  // ---------------- canvas layout & layers ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  let W = 0, H = 0, cell = 1, ox = 0, oy = 0;
+  let treeLayer = null, sqLayer = null, sqDrawn = 0, treeSpr = null, ornSpr = [];
+  let ZW = 0, ZH = 0, zoomPine = null;
+  const lit = { a: null };          // lit.a[r*C+c]: 0 none, 1 gold corner, 2 ice corner
+
+  function layout() {
+    if (!N && !R) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(cw, 760);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = Math.round(cw * dpr);
+    H = cv.height = Math.round(ch * dpr);
+    const M = Math.min(W, H) * 0.97;
+    cell = M / Math.max(R, C);
+    ox = (W - cell * C) / 2;
+    oy = (H - cell * R) / 2;
+    buildSprites();
+    buildTreeLayer();
+    sqLayer = document.createElement('canvas');
+    sqLayer.width = W; sqLayer.height = H;
+    sqDrawn = 0;
+    lit.a = new Uint8Array(R * C);
+    catchUpLayer();
+    layoutZoom();
+  }
+
+  function layoutZoom() {
+    const zb = $('#zoomBox');
+    const w = zb.clientWidth, h = zb.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    ZW = zc.width = Math.round(w * dpr);
+    ZH = zc.height = Math.round(h * dpr);
+  }
+
+  // A little glowing pine, anchored at its centre.
+  function pineSprite(size) {
+    const s = Math.max(4, Math.ceil(size));
+    const oc = document.createElement('canvas');
+    oc.width = oc.height = s;
+    const g = oc.getContext('2d');
+    const u = (x) => x * s;
+    if (s >= 10) {
+      g.fillStyle = '#6b4a2a';
+      g.fillRect(u(0.44), u(0.78), u(0.12), u(0.17));
+      const gr = g.createLinearGradient(0, u(0.05), 0, u(0.82));
+      gr.addColorStop(0, '#8af0a0'); gr.addColorStop(1, '#1f8a3c');
+      g.fillStyle = gr;
+      for (const [top, bot, half] of [[0.05, 0.42, 0.2], [0.22, 0.62, 0.3], [0.4, 0.82, 0.4]]) {
+        g.beginPath(); g.moveTo(u(0.5), u(top)); g.lineTo(u(0.5 + half), u(bot)); g.lineTo(u(0.5 - half), u(bot)); g.closePath(); g.fill();
+      }
+    } else {
+      const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      gr.addColorStop(0, 'rgba(140,240,160,0.95)');
+      gr.addColorStop(0.45, 'rgba(60,180,90,0.8)');
+      gr.addColorStop(1, 'rgba(40,140,70,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, s, s);
+    }
+    return oc;
+  }
+
+  function ornamentSprite(rgb, size) {
+    const s = Math.max(4, Math.ceil(size));
+    const oc = document.createElement('canvas');
+    oc.width = oc.height = s;
+    const g = oc.getContext('2d');
+    const c = s / 2, r = s * 0.2;
+    const h = g.createRadialGradient(c, c, 0, c, c, c);
+    h.addColorStop(0, css(rgb, 0.6)); h.addColorStop(1, css(rgb, 0));
+    g.fillStyle = h; g.fillRect(0, 0, s, s);
+    const b = g.createRadialGradient(c - r * 0.3, c - r * 0.35, r * 0.1, c, c, r);
+    b.addColorStop(0, 'rgba(255,255,255,0.95)'); b.addColorStop(0.4, css(rgb)); b.addColorStop(1, css(rgb.map((x) => Math.round(x * 0.55))));
+    g.fillStyle = b; g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.fill();
+    return oc;
+  }
+
+  function buildSprites() {
+    treeSpr = pineSprite(cell * 1.5);
+    ornSpr = [null, ornamentSprite(GOLD, cell * 2.6), ornamentSprite(ICE, cell * 2.6)];
+  }
+
+  const px = (c) => ox + (c + 0.5) * cell, py = (r) => oy + (r + 0.5) * cell;
+
+  function buildTreeLayer() {
+    treeLayer = document.createElement('canvas');
+    treeLayer.width = W; treeLayer.height = H;
+    const g = treeLayer.getContext('2d');
+    const bg = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7);
+    bg.addColorStop(0, '#16163a'); bg.addColorStop(1, '#0d0d20');
+    g.fillStyle = bg;
+    g.fillRect(ox, oy, cell * C, cell * R);
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    const d = Math.max(1, cell * 0.12);
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (!tree[r * C + c]) g.fillRect(px(c) - d / 2, py(r) - d / 2, d, d);
+    const s = treeSpr.width;
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (tree[r * C + c]) g.drawImage(treeSpr, px(c) - s / 2, py(r) - s / 2);
+  }
+
+  const colorOf = (e) => (e.dr === 0 ? GOLD : ICE);
+  const lineW = () => Math.max(0.8 * dpr, cell * 0.16);
+
+  function polyPath(g, e, upTo = 4) {
+    const k = corners(e);
+    g.beginPath();
+    g.moveTo(px(k[0][1]), py(k[0][0]));
+    const whole = Math.floor(upTo);
+    for (let i = 1; i <= Math.min(whole, 4); i++) { const q = k[i % 4]; g.lineTo(px(q[1]), py(q[0])); }
+    if (upTo < 4) {
+      const a = k[whole], b = k[(whole + 1) % 4], f = upTo - whole;
+      g.lineTo(px(a[1] + (b[1] - a[1]) * f), py(a[0] + (b[0] - a[0]) * f));
+    } else g.closePath();
+  }
+
+  // Squares that have finished their entrance live on sqLayer: faint outlines plus ornaments on the corner trees.
+  // A grid-aligned square found again in Part 2 is already drawn in gold, so it isn't redrawn.
+  function commit(i) {
+    const e = ev[i];
+    if (e.part === 2 && e.dr === 0) return;
+    const g = sqLayer.getContext('2d');
+    g.strokeStyle = css(colorOf(e), e.part === 1 ? 0.34 : 0.22);
+    g.lineWidth = lineW();
+    g.lineJoin = 'round';
+    polyPath(g, e);
+    g.stroke();
+    const kind = e.dr === 0 ? 1 : 2;
+    for (const [r, c] of corners(e)) if (lit.a[r * C + c] < kind) lit.a[r * C + c] = kind;
+  }
+  function catchUpLayer() {
+    if (!sqLayer) return;
+    while (sqDrawn < idx) commit(sqDrawn++);
+  }
+  function rebuildLayer() {
+    if (!sqLayer) return;
+    sqLayer.getContext('2d').clearRect(0, 0, W, H);
+    lit.a = new Uint8Array(R * C);
+    sqDrawn = 0;
+    catchUpLayer();
+  }
+
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layoutZoom()).observe($('#zoomBox'));
+
+  // ---------------- stepping ----------------
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+  function stepOne(now) {
+    birth[idx] = now;
+    idx++;
+    catchUpLayer();
+  }
+  const traceDur = (sp) => (reduceMotion ? 0 : Math.max(120, Math.min(700, 1400 / sp)));
+
+  function reset() {
+    idx = 0;
+    lastKey = '';
+    rebuildLayer();
+  }
+
+  // ---------------- recording pace ----------------
+  // Each part opens with a few slow squares so viewers can see what's being looked for, then speeds up.
+  // Part 1 gets about a third of the search A.phase, Part 2 the rest.
+  function recStart(recDur) {
+    const N2 = N - N1;
+    const slow1 = Math.min(REC_SLOW_N, N1), slow2 = Math.min(REC_SLOW_N, N2);
+    const fastTime = Math.max(4, recDur - (slow1 + slow2) / REC_SLOW - 1.5);
+    recFast1 = Math.max(REC_SLOW, (N1 - slow1) / (fastTime * 0.33));
+    recFast2 = Math.max(REC_SLOW, (N2 - slow2) / (fastTime * 0.67));
+    fastStart = 0; fastPart = 0;
+  }
+  function recSpeedAt(now) {
+    const part = idx < N1 ? 1 : 2;
+    const into = part === 1 ? idx : idx - N1;
+    if (into < REC_SLOW_N) return REC_SLOW;
+    if (fastPart !== part) { fastPart = part; fastStart = now; }
+    const t = Math.min(1, (now - fastStart) / 1200);
+    return REC_SLOW + ((part === 1 ? recFast1 : recFast2) - REC_SLOW) * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  function buildLists() {
+    $('#tiltList').innerHTML = TILTS.map((t, k) =>
+      `<li class="${k === 0 ? 'axis' : ''}"><span class="lab">${t}</span><span class="track"><span></span></span><span class="c">0</span></li>`).join('');
+  }
+
+  const sideText = (e) => (e.dr === 0 ? `${e.dc}` : `√${e.dr * e.dr + e.dc * e.dc} ≈ ${Math.hypot(e.dr, e.dc).toFixed(1)}`);
+
+  let lastKey = '';
+  function renderDom() {
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const k = idx;
+    const cur = k > 0 ? ev[k - 1] : null;
+    const p1 = Math.min(k, N1), p2 = Math.max(0, k - N1);
+    $('#sP1').innerHTML = `${p1}`;
+    $('#sP2').innerHTML = `${p2}`;
+    $('#sBar').style.width = `${N ? (100 * k) / N : 0}%`;
+    const nxt = k < N ? ev[k] : null;
+    const show = cur && (!nxt || nxt.part === cur.part) ? cur : (nxt || cur);
+    if (A.phase !== 'stream' || !show) {
+      $('#sPhaseK').textContent = 'Search';
+      $('#sPhase').innerHTML = k >= N ? 'complete ★' : '–';
+    } else if (show.part === 1) {
+      $('#sPhaseK').textContent = 'Part 1 · top row';
+      $('#sPhase').innerHTML = `${show.r}<small> / ${R - 1}</small>`;
+    } else {
+      $('#sPhaseK').textContent = 'Part 2 · side vector';
+      $('#sPhase').innerHTML = `(${show.dr}, ${show.dc})<small> dc ≤ ${R - 1}</small>`;
+    }
+
+    // tilt list: Part 1's squares while Part 1 runs, Part 2's after
+    const part = k <= N1 && !(k === N1 && A.phase !== 'stream') ? 1 : 2;
+    const from = part === 1 ? 0 : N1, to = part === 1 ? Math.min(k, N1) : k;
+    const cnt = new Array(TILTS.length).fill(0);
+    for (let i = from; i < to; i++) cnt[ev[i].tilt]++;
+    const mx = Math.max(1, ...cnt);
+    const th = $('#tiltH');
+    th.textContent = part === 1 ? '★ Part 1 squares by tilt' : '❄ Part 2 squares by tilt';
+    th.classList.toggle('p1', part === 1);
+    $('#tiltList').querySelectorAll('li').forEach((li, t) => {
+      li.classList.toggle('hot', A.phase === 'stream' && cur && cur.tilt === t);
+      li.querySelector('.track span').style.width = `${(100 * cnt[t]) / mx}%`;
+      li.querySelector('.c').textContent = cnt[t];
+    });
+
+    const cap = $('#zoomCap');
+    if (!cur) cap.textContent = A.phase === 'stream' ? 'Press Play to start searching.' : '';
+    else if (cur.part === 1) {
+      cap.innerHTML = `<span class="g">Part 1 #${k}</span> · top-left (${cur.r}, ${cur.c})<br>side <b>${cur.dc}</b> · trees at columns ${cur.c} and ${cur.c + cur.dc} in rows ${cur.r} and ${cur.r + cur.dc}`;
+    } else {
+      cap.innerHTML = `<span class="${cur.dr ? 'i' : 'g'}">Part 2 #${k - N1}</span> · p = (${cur.r}, ${cur.c})<br>v = <b>(${cur.dr}, ${cur.dc})</b> · w = (${cur.dc}, ${-cur.dr}) · side <b>${sideText(cur)}</b>`;
+    }
+  }
+
+  // ---------------- drawing ----------------
+  function font(pxs, weight = 400) { return `${weight} ${Math.round(pxs)}px "Source Code Pro", ui-monospace, monospace`; }
+
+  function drawMap(now) {
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(treeLayer, 0, 0);
+    ctx.drawImage(sqLayer, 0, 0);
+    const showT = A.phase === 'show' || A.phase === 'results' || A.phase === 'done' ? (now - A.showStart) / 1000 : -1;
+
+    // scan band: Part 1's current top row
+    const cur = idx > 0 ? ev[idx - 1] : null;
+    if (A.phase === 'stream' && idx < N1 && cur) {
+      ctx.fillStyle = 'rgba(255,216,77,0.07)';
+      ctx.fillRect(ox, oy + cur.r * cell, cell * C, cell);
+    }
+
+    // ornaments on every tree that is a corner of a found square
+    const os = ornSpr[1].width;
+    for (let r = 0; r < R; r++) {
+      for (let c = 0; c < C; c++) {
+        const kind = lit.a[r * C + c];
+        if (!kind) continue;
+        let a = 0.75;
+        if (showT >= 0 && !reduceMotion) a = 0.45 + 0.55 * Math.max(0, Math.sin(showT * 5 - (r + c) * 0.08));
+        ctx.globalAlpha = a;
+        ctx.drawImage(ornSpr[kind], px(c) - os / 2, py(r) - os / 2);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // recent squares: trace in, glow, then fade into the layer
+    const fresh = Math.max(0, idx - 24);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (let i = fresh; i < idx; i++) {
+      const e = ev[i], age = now - birth[i];
+      const fade = 1 - Math.min(1, Math.max(0, (age - drawDur) / 900));
+      if (fade <= 0 && !(i === idx - 1 && A.phase === 'stream')) continue;
+      const u = drawDur > 0 ? Math.min(1, Math.max(0, age / drawDur)) : 1;
+      const col = colorOf(e);
+      const newest = i === idx - 1 && A.phase === 'stream';
+      const a = newest ? 1 : fade;
+      if (a <= 0) continue;
+      if (u >= 1 && newest) {
+        ctx.globalAlpha = 0.16 * a;
+        ctx.fillStyle = css(col);
+        polyPath(ctx, e);
+        ctx.fill();
+      }
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = newest ? '#ffffff' : css(col);
+      ctx.shadowColor = css(col);
+      ctx.shadowBlur = Math.max(4 * dpr, cell * 1.2);
+      ctx.lineWidth = Math.max(1.5 * dpr, cell * 0.38);
+      polyPath(ctx, e, 4 * ease(u));
+      ctx.stroke();
+      if (newest) {
+        ctx.shadowBlur = 0;
+        const k = corners(e);
+        for (let q = 0; q < 4; q++) {
+          if (u * 4 < q) break;
+          const big = ornSpr[e.dr === 0 ? 1 : 2].width * 1.7;
+          ctx.globalAlpha = 1;
+          ctx.drawImage(ornSpr[e.dr === 0 ? 1 : 2], px(k[q][1]) - big / 2, py(k[q][0]) - big / 2, big, big);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  // Close-up of the newest square, with its side vector v drawn as an arrow from p.
+  function drawZoom(now) {
+    if (!ZW || !ZH) return;
+    zx.clearRect(0, 0, ZW, ZH);
+    const cur = idx > 0 ? ev[idx - 1] : null;
+    const k = cur ? corners(cur) : null;
+    let r0, r1, c0, c1;
+    if (k) {
+      r0 = Math.min(...k.map((q) => q[0])); r1 = Math.max(...k.map((q) => q[0]));
+      c0 = Math.min(...k.map((q) => q[1])); c1 = Math.max(...k.map((q) => q[1]));
+    } else { r0 = c0 = 0; r1 = c1 = 8; }
+    const span = Math.max(9, r1 - r0 + 3, c1 - c0 + 3);
+    const cr = (r0 + r1) / 2, cc = (c0 + c1) / 2;
+    const z = Math.min(ZW, ZH) / span;
+    const zox = ZW / 2 - (cc + 0.5) * z, zoy = ZH / 2 - (cr + 0.5) * z;
+    const X = (c) => zox + (c + 0.5) * z, Y = (r) => zoy + (r + 0.5) * z;
+
+    zx.fillStyle = '#0d0d20';
+    zx.fillRect(0, 0, ZW, ZH);
+    const rA = Math.max(0, Math.floor(cr - ZH / z / 2) - 1), rB = Math.min(R - 1, Math.ceil(cr + ZH / z / 2) + 1);
+    const cA = Math.max(0, Math.floor(cc - ZW / z / 2) - 1), cB = Math.min(C - 1, Math.ceil(cc + ZW / z / 2) + 1);
+    // map edge
+    zx.strokeStyle = 'rgba(255,255,255,0.15)';
+    zx.lineWidth = Math.max(1, dpr);
+    zx.strokeRect(zox, zoy, C * z, R * z);
+    if (z >= 6 * dpr) {
+      zx.fillStyle = 'rgba(255,255,255,0.08)';
+      const d = Math.max(1, z * 0.1);
+      for (let r = rA; r <= rB; r++) for (let c = cA; c <= cB; c++) if (!tree[r * C + c]) zx.fillRect(X(c) - d / 2, Y(r) - d / 2, d, d);
+    }
+    if (!zoomPine || zoomPine.z !== z) { zoomPine = pineSprite(z * 0.95); zoomPine.z = z; }
+    const ts = zoomPine;
+    for (let r = rA; r <= rB; r++) for (let c = cA; c <= cB; c++) if (tree[r * C + c]) zx.drawImage(ts, X(c) - ts.width / 2, Y(r) - ts.width / 2);
+    if (!cur) return;
+
+    const col = colorOf(cur);
+    const age = now - birth[idx - 1];
+    // At speed a new square arrives every frame or two; show it whole rather than a stub of its trace.
+    const u = drawDur >= 300 ? Math.min(1, Math.max(0, age / drawDur)) : 1;
+    zx.save();
+    zx.lineJoin = 'round';
+    zx.strokeStyle = css(col);
+    zx.shadowColor = css(col);
+    zx.shadowBlur = 8 * dpr;
+    zx.lineWidth = Math.max(2 * dpr, z * 0.09);
+    zx.beginPath();
+    const P = k.map((q) => [X(q[1]), Y(q[0])]);
+    const upTo = 4 * ease(u), whole = Math.floor(upTo);
+    zx.moveTo(P[0][0], P[0][1]);
+    for (let i = 1; i <= Math.min(whole, 4); i++) zx.lineTo(P[i % 4][0], P[i % 4][1]);
+    if (upTo < 4) { const a = P[whole], b = P[(whole + 1) % 4], f = upTo - whole; zx.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); }
+    zx.stroke();
+    if (u >= 1) { zx.globalAlpha = 0.12; zx.fillStyle = css(col); zx.closePath(); zx.fill(); zx.globalAlpha = 1; }
+    zx.restore();
+
+    // ornaments on the four corner trees
+    const orn = ornSpr[cur.dr === 0 ? 1 : 2];
+    const os = z * 1.3;
+    for (let q = 0; q < 4; q++) if (u * 4 >= q) zx.drawImage(orn, P[q][0] - os / 2, P[q][1] - os / 2, os, os);
+
+    // side vector v from p, for Part 2
+    if (cur.part === 2) {
+      const [ax, ay] = P[0], [bx, by] = P[1];
+      const L = Math.hypot(bx - ax, by - ay), hx = (bx - ax) / L, hy = (by - ay) / L;
+      const head = Math.min(L * 0.35, Math.max(8 * dpr, z * 0.35));
+      zx.save();
+      zx.strokeStyle = zx.fillStyle = '#ffffff';
+      zx.lineWidth = Math.max(1.5 * dpr, z * 0.05);
+      zx.shadowColor = '#ffffff'; zx.shadowBlur = 4 * dpr;
+      zx.beginPath(); zx.moveTo(ax, ay); zx.lineTo(bx - hx * head * 0.6, by - hy * head * 0.6); zx.stroke();
+      zx.beginPath();
+      zx.moveTo(bx, by);
+      zx.lineTo(bx - hx * head - hy * head * 0.5, by - hy * head + hx * head * 0.5);
+      zx.lineTo(bx - hx * head + hy * head * 0.5, by - hy * head - hx * head * 0.5);
+      zx.closePath(); zx.fill();
+      zx.shadowBlur = 0;
+      const fs = Math.max(11 * dpr, Math.min(ZW, ZH) * 0.06);
+      zx.font = font(fs, 700);
+      zx.textAlign = 'center'; zx.textBaseline = 'middle';
+      const mx = (ax + bx) / 2 + hy * fs * 0.9, my = (ay + by) / 2 - hx * fs * 0.9;
+      zx.lineWidth = 3 * dpr; zx.strokeStyle = '#0d0d20';
+      zx.strokeText('v', mx, my);
+      zx.fillText('v', mx, my);
+      zx.font = font(fs * 0.85, 700);
+      zx.strokeText('p', ax - fs * 0.7, ay - fs * 0.7);
+      zx.fillText('p', ax - fs * 0.7, ay - fs * 0.7);
+      zx.restore();
+    }
+  }
+
+  function draw(now) {
+    if (!N && !R) return;
+    if (!treeLayer || !sqLayer) return;
+    drawMap(now);
+    drawZoom(now);
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    const side1 = SIDES.map(([a, b]) => [b === Infinity ? `${a}+` : `${a}–${b}`, ev.slice(0, N1).filter((e) => e.dc >= a && e.dc <= b).length]);
+    const tilt2 = TILTS.map((t, k) => [t, ev.slice(N1).filter((e) => e.tilt === k).length]);
+    return [
+      { terms: side1.filter((t) => t[1] > 0).map(([lab, c]) => `${c}<small> side ${lab}</small>`), sep: '+', value: total1 },
+      { terms: tilt2.filter((t) => t[1] > 0).map(([lab, c]) => `${c}<small> ${lab}</small>`), sep: '+', value: total2 },
+    ];
+  }
+
+  AoC.start({
+    day: 3,
+    parse,
+    load: setData,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    playTick: (sp) => { drawDur = traceDur(sp); },
+    step: (now, sp) => { drawDur = traceDur(sp); stepOne(now); },
+    stepSpeed: 1.5,
+    tail: () => drawDur,
+    skip: () => { while (idx < N) { birth[idx] = -1e9; idx++; } catchUpLayer(); },
+    frame: (now) => { if (N || R) renderDom(); draw(now); },
+    speed: (v) => { const s = Math.max(1, Math.round(Math.pow(600, v / 100))); return [s, `${s} square${s === 1 ? '' : 's'} / s`]; },
+    recStart,
+    recSpeed: recSpeedAt,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  Both parts solved. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

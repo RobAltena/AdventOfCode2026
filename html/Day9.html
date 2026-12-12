@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 9 Peaceful Parlor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+  .sub .l { color: var(--lava); }
+  .sub .m { color: var(--mint); }
+  .sub .o { color: var(--obst); }
+
+  /* ---------- panels & controls ---------- */
+  :root { --lava: #ff8a4d; --mint: #3ddc6a; --obst: #c46a92; }
+  .speed output { color: var(--text); min-width: 9.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat .k .u { text-transform: none; }
+  .stat .v .q { color: #44446a; text-shadow: none; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mint), var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .zoom h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .log h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .zoom, .log { display: flex; flex-direction: column; min-height: 0; }
+  .zoom-box { position: relative; aspect-ratio: 1 / .82; }
+  .chart-box { position: relative; aspect-ratio: 2 / 1.25; }
+  #zoom, #chart { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .zoom .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 7.5em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .cap b { color: var(--text); font-weight: 400; }
+  .cap .g { color: var(--gold); }
+  .cap .i { color: var(--ice); }
+  .cap .l { color: var(--lava); }
+  .cap .m { color: var(--mint); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .note .m { color: var(--mint); } .note .i { color: var(--ice); } .note .l { color: var(--lava); }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; margin-left: .3ch; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .zoom { flex: 1.3; min-height: 0; }
+  body.rec .log { flex: 1; min-height: 0; }
+  body.rec .zoom-box, body.rec .chart-box { aspect-ratio: auto; flex: 1; min-height: 0; }
+  body.rec.tall .zoom-box, body.rec.tall .chart-box { min-height: 7em; }
+  body.rec .zoom .cap { min-height: 5.6em; }
+  body.rec .side .note { display: none; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 9: Peaceful Parlor. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/9/input" target="_blank" rel="noopener">adventofcode.com/2026/day/9/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day9.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day9.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (a grid of . # | - F 7 L J)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Take the next round of deductions">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="50" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Deducing
+          <select id="recDur">
+            <option value="16">16 s</option>
+            <option value="20" selected>20 s</option>
+            <option value="24">24 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 9: Peaceful Parlor ---</span><span class="credit">solved in Python: rule out shapes until one loop is left</span></h1>
+        <p class="sub">Every trace on the mainboard connects exactly two sides, never to an edge or an <span class="o">obstruction</span>, and two neighbours
+          must agree on whether they connect. Part 1 applies that in rounds, starting from the <b>known traces</b>, and
+          <span class="m">deduces</span> every tile left with a single shape. Part 2 adds the loop rule: all traces form one closed loop, so the two ends
+          of a <span class="i">chain</span> may not join early. The chains merge until a single <span class="g">loop</span> runs through every tile.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">Round</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k" id="sP1K">Part 1 · known traces, <span class="u">µs</span></div><div class="v" id="sP1">?</div></div>
+        <div class="stat p2"><div class="k" id="sP2K">Part 2 · chains → 1 loop</div><div class="v" id="sP2">?</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="The mainboard: obstructions, known traces and the traces deduced round by round. In Part 2 every chain of connected traces has its own colour until they merge into one loop, which a gold light then traces"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel zoom"><h2 id="zoomTitle">🔍 Close-up</h2>
+            <div class="zoom-box" id="zoomBox"><canvas id="zoom" aria-label="A close-up of the area deduced most recently: undecided tiles show the shapes still possible as small icons"></canvas></div>
+            <div class="cap" id="zoomCap">Press Play to start deducing.</div></div>
+          <div class="panel log"><h2>📉 Undecided &amp; chains</h2>
+            <div class="chart-box" id="chartBox"><canvas id="chart" aria-label="Undecided tiles and chains of connected traces after every round, on a log scale"></canvas></div>
+            <div class="note">Log scale: <span class="m">undecided tiles</span> (<span class="i">blue</span> in Part 2) and <span class="l">chains</span> of connected traces.</div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Print time of the traces we can deduce</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Print time of the fully repaired mainboard</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>prune</code> (each tile keeps the shapes whose connections every neighbour can match, edges and obstructions never connect, until nothing
+    changes; rounds here are applied all at once, which reaches the same end state) and <code>solve</code> (the same pruning, then union-find over the connections
+    every remaining shape agrees on: an undecided connection inside one chain is ruled out unless it would close the loop through every tile; backtracking if that stalls),
+    with print times summed as BigInt.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], LAVA = [255, 138, 77], MINT = [61, 220, 106], GIVEN = [178, 178, 222], WHITE = [255, 255, 255];
+  const OBST = 'rgba(196,106,146,0.5)';
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const FLY = reduceMotion ? 0 : 700;      // flash of one round's new tiles
+  const TRACE = reduceMotion ? 0 : 2600;   // the gold light running round the finished loop
+  const SHOW_MS = 1200;
+
+  // ---------------- shapes: bit s of a mask = shape SH[s] still possible ----------------
+  const SH = '|-F7LJ';
+  const CONN = [[1, 0, 1, 0], [0, 1, 0, 1], [0, 1, 1, 0], [0, 0, 1, 1], [1, 1, 0, 0], [1, 0, 0, 1]]; // up, right, down, left
+  const COST = [2, 3, 5, 7, 11, 13];
+  const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1];
+  const ALLOW = [[0, 0], [0, 0], [0, 0], [0, 0]];   // ALLOW[d][v]: shapes whose connection in direction d is v
+  for (let s = 0; s < 6; s++) for (let d = 0; d < 4; d++) ALLOW[d][CONN[s][d]] |= 1 << s;
+  const CAN = new Uint8Array(256), MUST = new Uint8Array(256), POP = new Uint8Array(64), ONLY = new Int8Array(64).fill(-1);
+  for (let m = 0; m < 64; m++) {
+    for (let s = 0; s < 6; s++) if ((m >> s) & 1) POP[m]++;
+    if (POP[m] === 1) ONLY[m] = 31 - Math.clz32(m);
+    for (let d = 0; d < 4; d++) {
+      CAN[m * 4 + d] = m & ALLOW[d][1] ? 1 : 0;   // some shape connects in direction d
+      MUST[m * 4 + d] = m & ALLOW[d][0] ? 0 : 1;  // every shape does (vacuously for the empty mask)
+    }
+  }
+  const TRY_ORDER = [1, 3, 2, 5, 4, 0]; // Python's sorted() order of the shape characters: - 7 F J L |
+
+  // ---------------- state ----------------
+  let rows = 0, cols = 0, open = [], isOpen = null, nbr = null, init = null, cur = null, total = 0, given = 0;
+  let steps = [], N = 0, N1 = 0, resolvedAt = null, order = null, p1 = 0n, p2 = 0n, loopRounds = 0;
+  let und = [], chains = [], focus = [], sum1 = [];
+  let idx = 0, birth = new Float64Array(1), dur = new Float64Array(1);
+  let recFast1 = 0, recFast2 = 0, fastStart = 0, fastPart = 0;
+  const REC_SLOW = 1.2, REC_SLOW_N = 3;
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) throw new Error('The input is empty.');
+    const w = lines[0].length;
+    for (const l of lines) {
+      if (l.length !== w) throw new Error('Every row of the mainboard must have the same length.');
+      if (/[^.#|\-F7LJ]/.test(l)) throw new Error('Only the tiles . # | - F 7 L J may appear on the mainboard.');
+    }
+    if (lines.length * w > 250000) throw new Error('That mainboard is too big to animate here.');
+    return lines;
+  }
+
+  // ---------------- the solver (mirrors deduce and solve) ----------------
+  // One round of pruning, applied all at once: a tile keeps the shapes whose connection on every side its neighbour can match.
+  function acRound(m) {
+    const cells = [], masks = [];
+    for (const i of open) {
+      let keep = m[i];
+      for (let d = 0; d < 4; d++) {
+        const j = nbr[i * 4 + d];
+        if (j < 0) { keep &= ALLOW[d][0]; continue; }
+        const b = m[j] * 4 + ((d + 2) & 3);
+        keep &= (CAN[b] ? ALLOW[d][1] : 0) | (MUST[b] ? 0 : ALLOW[d][0]);
+      }
+      if (keep !== m[i]) { if (!keep) return null; cells.push(i); masks.push(keep); }
+    }
+    for (let k = 0; k < cells.length; k++) m[cells[k]] = masks[k];
+    return { cells, masks };
+  }
+
+  // union-find over the connections every remaining shape agrees on (right and down, so each edge once)
+  let par = new Int32Array(0), sz = new Int32Array(0);
+  function find(p) { while (par[p] !== p) { par[p] = par[par[p]]; p = par[p]; } return p; }
+  function ufBuild(m) { // -> 0, or 1 if a short loop closed, 2 if the loop through every tile closed
+    if (par.length !== rows * cols) { par = new Int32Array(rows * cols); sz = new Int32Array(rows * cols); }
+    for (const i of open) { par[i] = i; sz[i] = 1; }
+    for (const i of open) {
+      const a = m[i];
+      if (!a) continue;
+      for (let d = 1; d <= 2; d++) {
+        const j = nbr[i * 4 + d];
+        if (j < 0 || !MUST[a * 4 + d]) continue;
+        const x = find(i), y = find(j);
+        if (x === y) return sz[x] === total ? 2 : 1;
+        par[x] = y; sz[y] += sz[x];
+      }
+    }
+    return 0;
+  }
+  // the loop rule, in place and in Python's order: an undecided connection inside one chain would close a short loop
+  function loopRound(m) {
+    const cyc = ufBuild(m);
+    if (cyc) return { cycle: true, full: cyc === 2 };
+    const cells = [], masks = [], forb = [];
+    for (const i of open) {
+      for (let d = 1; d <= 2; d++) {
+        const j = nbr[i * 4 + d];
+        if (j < 0) continue;
+        const a = m[i], on = POP[a & ALLOW[d][1]];
+        if (on > 0 && on < POP[a] && find(i) === find(j) && sz[find(j)] < total) {
+          m[i] = a & ALLOW[d][0];
+          if (!m[i]) return { bad: true };
+          cells.push(i); masks.push(m[i]); forb.push(i * 4 + d);
+        }
+      }
+    }
+    return { cells, masks, forb };
+  }
+  function propagate(m) { // false on a contradiction
+    for (;;) {
+      const r = acRound(m);
+      if (!r) return false;
+      if (r.cells.length) continue;
+      const l = loopRound(m);
+      if (l.cycle) return l.full;
+      if (l.bad) return false;
+      if (!l.cells.length) return true;
+    }
+  }
+  function search(m) {
+    if (!propagate(m)) return null;
+    let best = -1;
+    for (const i of open) if (POP[m[i]] > 1 && (best < 0 || POP[m[i]] < POP[m[best]])) best = i;
+    if (best < 0) return m;
+    for (const s of TRY_ORDER) {
+      if (!((m[best] >> s) & 1)) continue;
+      const t = m.slice();
+      t[best] = 1 << s;
+      const r = search(t);
+      if (r) return r;
+    }
+    return null;
+  }
+  function price(m) {
+    let sum = 0n;
+    for (const i of open) if (POP[m[i]] === 1) sum += BigInt(COST[ONLY[m[i]]] * (1 + Math.floor(i / cols) + 1000 * (i % cols)));
+    return sum;
+  }
+  function countChains(m) {
+    if (ufBuild(m) === 2) return 1;
+    let c = 0;
+    for (const i of open) if (find(i) === i) c++;
+    return c;
+  }
+
+  function load(lines, label) {
+    rows = lines.length; cols = lines[0].length;
+    const n = rows * cols;
+    isOpen = new Uint8Array(n); init = new Uint8Array(n); nbr = new Int32Array(n * 4).fill(-1); open = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const ch = lines[r][c], i = r * cols + c;
+      if (ch === '#') continue;
+      isOpen[i] = 1; open.push(i);
+      init[i] = ch === '.' ? 63 : 1 << SH.indexOf(ch);
+    }
+    for (const i of open) {
+      const r = Math.floor(i / cols), c = i % cols;
+      for (let d = 0; d < 4; d++) {
+        const r2 = r + DR[d], c2 = c + DC[d];
+        if (r2 >= 0 && r2 < rows && c2 >= 0 && c2 < cols && isOpen[r2 * cols + c2]) nbr[i * 4 + d] = r2 * cols + c2;
+      }
+    }
+    total = open.length;
+    given = open.filter((i) => POP[init[i]] === 1).length;
+    resolvedAt = new Int32Array(n).fill(-1);
+    for (const i of open) if (POP[init[i]] === 1) resolvedAt[i] = 0;
+    steps = [];
+    const rec = (kind, cells, masks, forb = []) => {
+      const res = [];
+      for (let k = 0; k < cells.length; k++) if (POP[masks[k]] === 1) res.push(cells[k]);
+      steps.push({ kind, cells: Int32Array.from(cells), masks: Uint8Array.from(masks), forb, res: Int32Array.from(res) });
+      for (const c of res) resolvedAt[c] = steps.length;
+    };
+    const noLoop = 'No single loop fits this mainboard.';
+    const m = init.slice();
+    // Part 1: prune until nothing changes
+    for (;;) {
+      const r = acRound(m);
+      if (!r) throw new Error('These traces contradict each other.');
+      if (!r.cells.length) break;
+      rec('p1', r.cells, r.masks);
+    }
+    N1 = steps.length;
+    p1 = price(m);
+    // Part 2: the same pruning plus the loop rule, then a search if they stall
+    for (;;) {
+      const r = acRound(m);
+      if (!r) throw new Error(noLoop);
+      if (r.cells.length) { rec('ac', r.cells, r.masks); continue; }
+      const l = loopRound(m);
+      if (l.cycle) { if (!l.full) throw new Error(noLoop); break; }
+      if (l.bad) throw new Error(noLoop);
+      if (!l.cells.length) break;
+      rec('loop', l.cells, l.masks, l.forb);
+    }
+    if (open.some((i) => POP[m[i]] > 1)) {
+      const s = search(m.slice());
+      if (!s) throw new Error(noLoop);
+      const cells = [], masks = [];
+      for (const i of open) if (s[i] !== m[i]) { cells.push(i); masks.push(s[i]); m[i] = s[i]; }
+      rec('search', cells, masks);
+    }
+    N = steps.length;
+    p2 = price(m);
+    loopRounds = steps.filter((s) => s.kind === 'loop').length;
+
+    // walk the loop for the finale
+    order = new Int32Array(total);
+    let prev = -1, at = open[0], q = 0;
+    do {
+      order[q++] = at;
+      const s = ONLY[m[at]];
+      let next = -1;
+      for (let d = 0; d < 4; d++) if (CONN[s][d] && nbr[at * 4 + d] !== prev) { next = nbr[at * 4 + d]; break; }
+      prev = at; at = next;
+    } while (at !== open[0] && at >= 0 && q < total);
+
+    // per-step figures for the stats and the chart, and where the close-up looks
+    const mm = init.slice();
+    und = [open.filter((i) => POP[mm[i]] > 1).length];
+    chains = [countChains(mm)];
+    sum1 = [price(mm)];
+    focus = [];
+    let fr = rows / 2, fc = cols / 2, u = und[0];
+    for (let k = 0; k < N; k++) {
+      const st = steps[k];
+      for (let q2 = 0; q2 < st.cells.length; q2++) mm[st.cells[q2]] = st.masks[q2];
+      u -= st.res.length;
+      und.push(u);
+      chains.push(countChains(mm));
+      sum1.push(k < N1 ? price(mm) : p1);
+      const cand = st.forb.length ? st.forb.map((e) => e >> 2) : st.res.length ? st.res : st.cells;
+      let best = cand[0], bd = Infinity;
+      for (const c of cand) {
+        const dr = Math.floor(c / cols) - fr, dc = (c % cols) - fc, dd = dr * dr + dc * dc;
+        if (dd < bd) { bd = dd; best = c; }
+      }
+      focus.push(best);
+      fr = Math.floor(best / cols); fc = best % cols;
+    }
+    focus.unshift(N ? focus[0] : open[0]);
+    cur = init.slice();
+    birth = new Float64Array(Math.max(1, N));
+    dur = new Float64Array(Math.max(1, N));
+    $('#sourceTxt').textContent = `Input: ${label} · ${rows}×${cols} board · ${total.toLocaleString('en-US')} traces to place`;
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const base = document.createElement('canvas'), bx = base.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  const cc = $('#chart'), cx = cc.getContext('2d');
+  let W = 0, H2 = 0, ZW = 0, ZH = 0, CW = 0, CH = 0, cs = 4, ox = 0, oy = 0;
+  let baseIdx = -1, spr = null;
+  let colKey = new Int16Array(0), rootMin = new Int32Array(0);
+
+  function font(pxs, weight = 400) { return `${weight} ${Math.round(pxs)}px "Source Code Pro", ui-monospace, monospace`; }
+  function makeDot(rgb) {
+    const R = 24, c = document.createElement('canvas');
+    c.width = c.height = R * 2;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(R, R, 0, R, R, R);
+    gr.addColorStop(0, css(rgb, 0.7)); gr.addColorStop(0.4, css(rgb, 0.25)); gr.addColorStop(1, css(rgb, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, R * 2, R * 2);
+    return c;
+  }
+
+  function layout() {
+    if (!rows) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(Math.round((cw * rows) / cols), 820);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = base.width = Math.round(cw * dpr);
+    H2 = cv.height = base.height = Math.round(ch * dpr);
+    cs = Math.min(W / cols, H2 / rows);
+    ox = (W - cs * cols) / 2; oy = (H2 - cs * rows) / 2;
+    if (!spr) spr = { mint: makeDot(MINT), ice: makeDot(ICE), gold: makeDot(GOLD), white: makeDot(WHITE), lava: makeDot(LAVA) };
+    baseIdx = -1;
+    layoutSide();
+  }
+  function layoutSide() {
+    let w = $('#zoomBox').clientWidth, h = $('#zoomBox').clientHeight;
+    if (w > 0 && h > 0) { ZW = zc.width = Math.round(w * dpr); ZH = zc.height = Math.round(h * dpr); }
+    w = $('#chartBox').clientWidth; h = $('#chartBox').clientHeight;
+    if (w > 0 && h > 0) { CW = cc.width = Math.round(w * dpr); CH = cc.height = Math.round(h * dpr); }
+  }
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layoutSide()).observe($('#zoomBox'));
+  new ResizeObserver(() => layoutSide()).observe($('#chartBox'));
+
+  const cxOf = (i) => ox + ((i % cols) + 0.5) * cs;
+  const cyOf = (i) => oy + (Math.floor(i / cols) + 0.5) * cs;
+  const inP2 = () => idx > N1;
+  const hueOf = (k) => `hsl(${k * 12},85%,63%)`;
+  const hueA = (k, a) => `hsla(${k * 12},85%,63%,${a})`;
+
+  // Part 2 colours every chain by its first tile, so merged chains keep one of their colours
+  function chainColours(m) {
+    if (colKey.length !== rows * cols) { colKey = new Int16Array(rows * cols); rootMin = new Int32Array(rows * cols); }
+    const bucket = (v) => Math.floor(((v * 0.6180339887) % 1) * 30);
+    if (ufBuild(m) === 2) { colKey.fill(bucket(open[0])); return; }
+    rootMin.fill(-1);
+    for (const i of open) {
+      const r = find(i);
+      if (rootMin[r] < 0) rootMin[r] = i;
+      colKey[i] = bucket(rootMin[r]);
+    }
+  }
+
+  // a trace: from one connected side through the centre to the other
+  function pipe(p, x, y, h, s) {
+    let first = true;
+    for (let d = 0; d < 4; d++) {
+      if (!CONN[s][d]) continue;
+      if (first) { p.moveTo(x + DC[d] * h, y + DR[d] * h); p.lineTo(x, y); first = false; }
+      else p.lineTo(x + DC[d] * h, y + DR[d] * h);
+    }
+  }
+
+  function redrawBase() {
+    const g = bx;
+    g.clearRect(0, 0, W, H2);
+    g.fillStyle = '#17172f';
+    g.fillRect(ox, oy, cs * cols, cs * rows);
+    g.fillStyle = OBST;
+    const ins = cs * 0.1;
+    for (let i = 0; i < rows * cols; i++) {
+      if (isOpen[i]) continue;
+      g.fillRect(ox + (i % cols) * cs + ins, oy + Math.floor(i / cols) * cs + ins, cs - 2 * ins, cs - 2 * ins);
+    }
+    const p2 = inP2(), done = idx >= N; // done: one loop, drawn dim so the finale's gold light stands out
+    if (p2) chainColours(cur);
+    const paths = new Map();
+    const P = (key) => { let p = paths.get(key); if (!p) { p = new Path2D(); paths.set(key, p); } return p; };
+    const h = cs / 2, dot = Math.max(0.6, cs * 0.11);
+    for (const i of open) {
+      const a = cur[i], x = cxOf(i), y = cyOf(i);
+      if (POP[a] === 1) { pipe(P(done ? 'f' : p2 ? `c${colKey[i]}` : resolvedAt[i] === 0 ? 'g' : 'm'), x, y, h, ONLY[a]); continue; }
+      for (let d = 0; d < 4; d++) if (MUST[a * 4 + d]) { const p = P(p2 ? `s${colKey[i]}` : 's'); p.moveTo(x, y); p.lineTo(x + DC[d] * h, y + DR[d] * h); }
+      P('u').rect(x - dot, y - dot, 2 * dot, 2 * dot);
+    }
+    g.lineCap = 'butt'; g.lineJoin = 'round'; // flat ends meet flush at the tile edges
+    for (const [key, p] of paths) {
+      if (key === 'u') { g.fillStyle = 'rgba(150,150,200,0.4)'; g.fill(p); continue; }
+      const stub = key[0] === 's';
+      g.lineWidth = Math.max(1, cs * (stub ? 0.24 : 0.34));
+      if (key === 'g') g.strokeStyle = css(GIVEN, 0.8);
+      else if (key === 'm') g.strokeStyle = css(MINT, 0.95);
+      else if (key === 's') g.strokeStyle = css(MINT, 0.42);
+      else if (key === 'f') g.strokeStyle = css(ICE, 0.5);
+      else g.strokeStyle = stub ? hueA(+key.slice(1), 0.45) : hueOf(+key.slice(1));
+      g.stroke(p);
+    }
+  }
+
+  // ---------------- stepping ----------------
+  function applyStep(k) { const st = steps[k]; for (let q = 0; q < st.cells.length; q++) cur[st.cells[q]] = st.masks[q]; }
+  function reset() { idx = 0; if (init) cur = init.slice(); baseIdx = -1; lastKey = ''; zf = null; }
+
+  function recStart(recDur) {
+    const slow = REC_SLOW_N / REC_SLOW, ramp = 0.75;
+    recFast1 = Math.max(REC_SLOW, (N1 - REC_SLOW_N) / Math.max(1.5, recDur * 0.4 - slow - ramp));
+    recFast2 = Math.max(REC_SLOW, (N - N1 - REC_SLOW_N) / Math.max(2, recDur * 0.6 - slow - ramp));
+    fastStart = 0; fastPart = 0;
+  }
+  function recSpeedAt(now) {
+    const part = idx < N1 ? 1 : 2, k = part === 1 ? idx : idx - N1;
+    if (k < REC_SLOW_N) return REC_SLOW;
+    if (fastPart !== part) { fastPart = part; fastStart = now; }
+    const t = Math.min(1, (now - fastStart) / 1500);
+    const fast = part === 1 ? recFast1 : recFast2;
+    return REC_SLOW + (fast - REC_SLOW) * t * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  const fmt = (n) => BigInt(n).toLocaleString('en-US');
+  const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
+  const isFin = () => idx >= N && A.phase !== 'stream';
+
+  let lastKey = '';
+  function renderDom() {
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const fin = isFin(), st = idx > 0 ? steps[idx - 1] : null;
+    $('#sBar').style.width = `${(100 * idx) / Math.max(1, N)}%`;
+    if (fin) { $('#sPhaseK').textContent = 'Repaired'; $('#sPhase').innerHTML = `1 loop<small> · ${fmt(total)} tiles</small> ★`; }
+    else if (idx <= N1) { $('#sPhaseK').textContent = `Part 1 · round ${idx} / ${N1}`; $('#sPhase').innerHTML = `${fmt(und[idx])}<small> undecided</small>`; }
+    else { $('#sPhaseK').textContent = `Part 2 · step ${idx - N1} / ${N - N1}`; $('#sPhase').innerHTML = `${fmt(und[idx])}<small> undecided</small>`; }
+    $('#sP1').textContent = fmt(sum1[Math.min(idx, N1)]);
+    $('#sP1K').innerHTML = `Part 1 · ${idx >= N1 ? 'print time' : 'known traces'}, <span class="u">µs</span>`;
+    if (fin) { $('#sP2K').innerHTML = 'Part 2 · print time, <span class="u">µs</span>'; $('#sP2').textContent = fmt(p2); }
+    else if (idx <= N1) { $('#sP2K').textContent = 'Part 2 · chains → 1 loop'; $('#sP2').innerHTML = '<span class="q">?</span>'; }
+    else { $('#sP2K').textContent = 'Part 2 · chains → 1 loop'; $('#sP2').innerHTML = `${fmt(chains[idx])}<small> chains</small>`; }
+
+    const cap = $('#zoomCap');
+    if (fin) {
+      cap.innerHTML = `<span class="g">One closed loop runs through all ${fmt(total)} tiles.</span> ${loopRounds} loop-rule rounds merged `
+        + `${plural(chains[N1], 'chain')} into it. Part 2 prices every trace.`;
+    } else if (!st) {
+      cap.innerHTML = `Every <b>.</b> could be any of six shapes (the small icons). A trace uses exactly two sides, never an edge or an obstruction, `
+        + `and neighbours must agree on whether they connect. Press Play.`;
+    } else if (st.kind === 'p1') {
+      cap.innerHTML = `Round <b>${idx}</b>: shapes no neighbour can match are ruled out. <span class="m">${plural(st.res.length, 'tile')}</span> `
+        + `${st.res.length === 1 ? 'is' : 'are'} down to one shape; <b>${fmt(und[idx])}</b> still undecided.`
+        + (idx === N1 ? `<br><span class="g">Nothing more follows: Part 1 prices the ${fmt(total - und[N1])} known traces.</span>` : '');
+    } else if (st.kind === 'loop') {
+      cap.innerHTML = `<span class="l">Loop rule</span>: ${plural(st.forb.length, 'undecided connection')} would join a chain to itself and close a `
+        + `short loop, so ${st.forb.length === 1 ? 'it is' : 'they are'} ruled out. <b>${plural(chains[idx], 'chain')}</b> left.`;
+    } else if (st.kind === 'ac') {
+      cap.innerHTML = `That unblocks the neighbours: <span class="i">${plural(st.res.length, 'more tile')}</span> down to one shape. `
+        + `<b>${fmt(und[idx])}</b> undecided, <b>${plural(chains[idx], 'chain')}</b>.`;
+    } else {
+      cap.innerHTML = `The rules stall, so a search tries shapes and keeps the one that closes the loop: <span class="i">${plural(st.res.length, 'tile')}</span> filled in.`;
+    }
+  }
+
+  // ---------------- drawing ----------------
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const prog = (k, now) => (dur[k] > 0 ? clamp01((now - birth[k]) / dur[k]) : 1);
+  const traceT = (now) => {
+    if (idx < N || A.phase === 'stream' || !order) return 0;
+    if (!N || !TRACE) return 1;
+    return clamp01((now - birth[N - 1] - dur[N - 1]) / TRACE);
+  };
+
+  function cross(g, x, y, r) { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); }
+
+  function drawMap(now) {
+    if (baseIdx !== idx) { redrawBase(); baseIdx = idx; }
+    ctx.clearRect(0, 0, W, H2);
+    ctx.drawImage(base, 0, 0);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const k = idx - 1;
+    if (k >= 0 && !isFin()) {
+      const st = steps[k], t = prog(k, now);
+      if (t < 1 && st.res.length) {
+        const sp = st.kind === 'p1' ? spr.mint : spr.ice, sz = cs * 3.2, p = new Path2D();
+        ctx.globalAlpha = 1 - t;
+        for (const c of st.res) {
+          const x = cxOf(c), y = cyOf(c);
+          ctx.drawImage(sp, x - sz / 2, y - sz / 2, sz, sz);
+          pipe(p, x, y, cs / 2, ONLY[cur[c]]);
+        }
+        ctx.strokeStyle = css(WHITE, 0.9); ctx.lineWidth = Math.max(1, cs * 0.34);
+        ctx.stroke(p);
+        ctx.globalAlpha = 1;
+      }
+      if (st.forb.length) {
+        const p = new Path2D(), sz = cs * 2.6;
+        ctx.globalAlpha = 1 - 0.5 * t;
+        for (const e of st.forb) {
+          const i = e >> 2, d = e & 3, x = cxOf(i) + (DC[d] * cs) / 2, y = cyOf(i) + (DR[d] * cs) / 2;
+          if (t < 1) ctx.drawImage(spr.lava, x - sz / 2, y - sz / 2, sz, sz);
+          cross(p, x, y, cs * 0.32);
+        }
+        ctx.strokeStyle = css(LAVA); ctx.lineWidth = Math.max(1, cs * 0.2);
+        ctx.stroke(p);
+        ctx.globalAlpha = 1;
+      }
+    }
+    // the finale: a gold light runs round the loop
+    const tt = traceT(now);
+    if (tt > 0) {
+      const n = Math.min(total - 1, Math.floor(tt * total)), p = new Path2D();
+      p.moveTo(cxOf(order[0]), cyOf(order[0]));
+      for (let q = 1; q <= n; q++) p.lineTo(cxOf(order[q]), cyOf(order[q]));
+      if (tt >= 1) p.closePath();
+      ctx.strokeStyle = css(GOLD, 0.16); ctx.lineWidth = cs * 0.8; ctx.stroke(p);
+      ctx.strokeStyle = css(GOLD, 0.95); ctx.lineWidth = Math.max(1, cs * 0.34); ctx.stroke(p);
+      if (tt < 1) {
+        const c = order[n], sz = cs * 12;
+        ctx.drawImage(spr.white, cxOf(c) - sz / 2, cyOf(c) - sz / 2, sz, sz);
+        ctx.drawImage(spr.gold, cxOf(c) - sz, cyOf(c) - sz, sz * 2, sz * 2);
+      }
+    }
+  }
+
+  // the close-up: a window of tiles round the latest deduction, undecided tiles showing their remaining shapes
+  const ZN = 11;
+  let zf = null;
+  function drawZoom(now, dt) {
+    if (!ZW || !ZH) return;
+    zx.clearRect(0, 0, ZW, ZH);
+    const tgt = focus[Math.min(idx, N)], tr = Math.floor(tgt / cols), tc = tgt % cols;
+    if (!zf || reduceMotion) zf = { r: tr, c: tc };
+    else { const e = 1 - Math.exp(-dt * 4); zf.r += (tr - zf.r) * e; zf.c += (tc - zf.c) * e; }
+    const z = Math.min(ZW / ZN, ZH / 7), X = (c) => ZW / 2 + (c - zf.c) * z, Y = (r) => ZH / 2 + (r - zf.r) * z;
+    const r0 = Math.max(0, Math.floor(zf.r - ZH / z / 2) - 1), r1 = Math.min(rows - 1, Math.ceil(zf.r + ZH / z / 2) + 1);
+    const c0 = Math.max(0, Math.floor(zf.c - ZW / z / 2) - 1), c1 = Math.min(cols - 1, Math.ceil(zf.c + ZW / z / 2) + 1);
+    const p2 = inP2(), fin = isFin(), k = idx - 1, st = k >= 0 ? steps[k] : null, t = st ? prog(k, now) : 1;
+    const tt = traceT(now);
+    zx.lineCap = 'butt'; zx.lineJoin = 'round';
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const i = r * cols + c, x = X(c), y = Y(r);
+      zx.fillStyle = '#17172f';
+      zx.fillRect(x - z / 2 + 0.5, y - z / 2 + 0.5, z - 1, z - 1);
+      if (!isOpen[i]) {
+        zx.fillStyle = OBST;
+        zx.beginPath(); zx.roundRect(x - z * 0.4, y - z * 0.4, z * 0.8, z * 0.8, z * 0.12); zx.fill();
+        continue;
+      }
+      const a = cur[i];
+      if (POP[a] === 1) {
+        const p = new Path2D();
+        pipe(p, x, y, z / 2, ONLY[a]);
+        zx.lineWidth = z * 0.28;
+        zx.strokeStyle = tt > 0 ? css(GOLD) : idx >= N ? css(ICE, 0.6) : p2 ? hueOf(colKey[i]) : resolvedAt[i] === 0 ? css(GIVEN, 0.85) : css(MINT);
+        zx.stroke(p);
+        if (!fin && resolvedAt[i] === idx && idx > 0 && t < 1) {
+          zx.globalAlpha = 1 - t;
+          const sz = z * 2.2;
+          zx.drawImage(st.kind === 'p1' ? spr.mint : spr.ice, x - sz / 2, y - sz / 2, sz, sz);
+          zx.strokeStyle = css(WHITE); zx.stroke(p);
+          zx.globalAlpha = 1;
+        }
+        continue;
+      }
+      // remaining shapes, each in a fixed slot so ruled-out ones leave a gap
+      const p = new Path2D(), q = z * 0.3, hq = z * 0.1;
+      for (let s = 0; s < 6; s++) {
+        if (!((a >> s) & 1)) continue;
+        pipe(p, x + ((s % 3) - 1) * q, y + (Math.floor(s / 3) - 0.5) * q * 1.15, hq, s);
+      }
+      zx.lineWidth = Math.max(1, z * 0.045);
+      zx.strokeStyle = css(p2 ? ICE : MINT, 0.6);
+      zx.stroke(p);
+    }
+    // the loop rule's ruled-out connections
+    if (st && st.forb.length && !fin) {
+      const p = new Path2D();
+      for (const e of st.forb) {
+        const i = e >> 2, d = e & 3, r = Math.floor(i / cols), c = i % cols;
+        if (r < r0 || r > r1 || c < c0 || c > c1) continue;
+        cross(p, X(c) + (DC[d] * z) / 2, Y(r) + (DR[d] * z) / 2, z * 0.16);
+      }
+      zx.strokeStyle = css(LAVA, 1 - 0.4 * t); zx.lineWidth = z * 0.09; zx.stroke(p);
+    }
+    if (!fin) {
+      zx.strokeStyle = css(GOLD, 0.75); zx.lineWidth = Math.max(1.5, dpr * 1.5);
+      zx.strokeRect(X(tc) - z / 2 + 1, Y(tr) - z / 2 + 1, z - 2, z - 2);
+    }
+    const fs = Math.max(9, parseFloat(getComputedStyle(zc).fontSize) * 0.78) * dpr;
+    zx.font = font(fs); zx.textAlign = 'left'; zx.textBaseline = 'top';
+    const lbl = `row ${tr + 1}, col ${tc + 1}`, lw = zx.measureText(lbl).width;
+    zx.fillStyle = 'rgba(10,10,28,0.8)'; zx.fillRect(0, 0, lw + fs, fs * 1.5);
+    zx.fillStyle = '#8a8aa6'; zx.fillText(lbl, fs * 0.5, fs * 0.25);
+  }
+
+  // the chart: undecided tiles and chains after every step, log scale
+  function drawChart() {
+    if (!CW || !CH) return;
+    const g = cx;
+    g.clearRect(0, 0, CW, CH);
+    const fs = Math.max(9, parseFloat(getComputedStyle(cc).fontSize) * 0.78) * dpr;
+    const L = fs * 2.8, R = fs * 0.8, T = fs * 1.3, B = fs * 1.5, pw = CW - L - R, ph = CH - T - B;
+    const top = Math.log10(total + 1), X = (s) => L + (pw * s) / Math.max(1, N), Y = (v) => T + ph - (ph * Math.log10(v + 1)) / top;
+    g.fillStyle = '#15152b'; g.fillRect(L, T, pw, ph);
+    g.fillStyle = css(ICE, 0.06); g.fillRect(X(N1), T, L + pw - X(N1), ph);
+    g.font = font(fs * 0.9);
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    for (let e = 0; 10 ** e <= total; e++) {
+      const y = Y(10 ** e);
+      g.strokeStyle = 'rgba(90,90,150,0.2)'; g.lineWidth = Math.max(1, dpr);
+      g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
+      g.fillStyle = '#6a6a8e'; g.fillText(e < 3 ? `${10 ** e}` : `${10 ** (e - 3)}k`, L - fs * 0.3, y);
+    }
+    g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = '#6a6a8e';
+    g.fillText('Part 1', (L + X(N1)) / 2, T + ph + fs * 0.3);
+    g.fillText('Part 2', (X(N1) + L + pw) / 2, T + ph + fs * 0.3);
+    const upto = Math.min(idx, N), lw = Math.max(1.5, 2 * dpr);
+    const line = (arr, from, to, col) => {
+      if (to <= from) return;
+      g.strokeStyle = col; g.lineWidth = lw;
+      g.beginPath(); g.moveTo(X(from), Y(arr[from]));
+      for (let s = from + 1; s <= to; s++) g.lineTo(X(s), Y(arr[s]));
+      g.stroke();
+    };
+    line(und, 0, Math.min(upto, N1), css(MINT));
+    line(und, N1, upto, css(ICE));
+    line(chains, 0, upto, css(LAVA));
+    const dotAt = (v, col) => { g.fillStyle = col; g.beginPath(); g.arc(X(upto), Y(v), Math.max(2.5 * dpr, fs * 0.28), 0, Math.PI * 2); g.fill(); };
+    dotAt(und[upto], css(upto > N1 ? ICE : MINT));
+    dotAt(chains[upto], css(LAVA));
+    // current values as a legend in the top right corner
+    g.textBaseline = 'top'; g.textAlign = 'right'; g.font = font(fs * 0.95, 700);
+    const tx = L + pw - fs * 0.4;
+    g.fillStyle = css(upto > N1 ? ICE : MINT); g.fillText(`${fmt(und[upto])} undecided`, tx, T + fs * 0.3);
+    g.fillStyle = css(LAVA); g.fillText(`${fmt(chains[upto])} chain${chains[upto] === 1 ? '' : 's'}`, tx, T + fs * 1.45);
+  }
+
+  function draw(now, dt) {
+    if (!rows || !W) return;
+    drawMap(now);
+    drawZoom(now, dt);
+    drawChart();
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    const ded = total - und[N1] - given;
+    return [
+      { terms: [`${fmt(given)}<small>known</small>`, `${fmt(ded)}<small>deduced in ${N1} rounds</small>`, `${fmt(und[N1])}<small>undecided, not counted</small>`], sep: '·', value: p1 },
+      { terms: [`${fmt(chains[N1])} chains<small>after Part 1</small>`, `${loopRounds} loop rounds<small>${N - N1} steps</small>`, `1 loop<small>${fmt(total)} traces</small>`], sep: '→', value: p2 },
+    ];
+  }
+
+  AoC.start({
+    day: 9,
+    parse,
+    load,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    step: (now, sp) => { birth[idx] = now; dur[idx] = Math.min(FLY, (0.9 * 1000) / sp); applyStep(idx); idx++; },
+    tail: () => (N ? dur[N - 1] : 0) + TRACE,
+    skip: () => { while (idx < N) { birth[idx] = -1e9; dur[idx] = 0; applyStep(idx); idx++; } },
+    frame: (now, dt) => { if (rows) renderDom(); draw(now, dt); },
+    speed: (v) => { const sp = 0.6 * Math.pow(50, v / 100); return [sp, `${sp < 10 ? sp.toFixed(1) : Math.round(sp)} rounds / s`]; },
+    recStart,
+    recSpeed: recSpeedAt,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  One loop, every trace in place. Soft serve for everyone. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

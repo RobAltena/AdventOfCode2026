@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AoC 2026 Solutions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="common/aoc.css">
+<style>
+  .wrap { max-width: 900px; }
+  h1 .day { color: var(--bright); }
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+
+  .days { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 10px; }
+  .days li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; }
+  .days .n { color: var(--muted); text-align: right; font-size: 1.6em; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .days h2 { margin: 0; font-size: 1em; font-weight: 400; }
+  .days h2 a { color: var(--green); text-decoration: none; }
+  .days h2 a:hover { text-shadow: 0 0 4px var(--green), 0 0 8px var(--green); }
+  .days h2 .stars { color: var(--gold); text-shadow: 0 0 5px var(--gold); margin-left: .6ch; }
+  .days p { margin: .15em 0 0; color: var(--muted); font-size: .9em; }
+  .days .links { display: flex; gap: 8px; }
+  .days .links .btn { text-decoration: none; font-size: .87em; padding: 4px 10px; white-space: nowrap; }
+  .days .links .btn.alt { color: var(--ice); border-color: #24506a; }
+  .days .links .btn.alt:hover { background: #0d2333; text-shadow: 0 0 4px var(--ice); }
+  .days .links .btn.src { color: var(--muted); border-color: var(--line); }
+  .days .links .btn.src:hover { background: #1b1b38; color: var(--text); text-shadow: none; }
+  .sub .i { color: var(--ice); }
+  .sub.note { font-size: .87em; border-left: 2px solid var(--gold); padding-left: .8em; }
+
+  .total { margin-top: 18px; text-align: center; color: var(--gold); text-shadow: 0 0 6px var(--gold); }
+
+  @media (max-width: 640px) {
+    .days li { grid-template-columns: 2.2em minmax(0, 1fr); }
+    .days .n { font-size: 1.25em; }
+    .days .links { grid-column: 2; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+
+<div class="wrap">
+  <div class="garland" id="garland" aria-hidden="true"></div>
+  <header>
+    <h1><span class="brand">AoC 2026</span><span class="day">--- Solutions ---</span></h1>
+    <p class="sub">Advent of Code 2026, solved in Python, with an animation for each day.
+      <b style="white-space:nowrap">▶ Animation</b> plays a recorded video of the solution.
+      <b class="i">Interactive*</b> opens the same animation as a live page you can play, step and replay yourself.</p>
+    <p class="sub note">* Puzzle inputs are not published here (Advent of Code asks that they stay private), so the interactive pages
+      need <b class="g">your own puzzle input</b> for that day: download it from adventofcode.com, then choose, drop or paste the file on the page.</p>
+  </header>
+
+  <ol class="days" id="days">
+    <li class="panel"><span class="n">1</span>
+      <div><h2><a href="clips/Day1.mp4">Day 1: Christmas Lights</a><span class="stars">**</span></h2>
+        <p>Every number switches on a bulb; the most and least frequent glow.</p></div>
+      <div class="links"><a class="btn" href="clips/Day1.mp4">▶ Animation</a><a class="btn alt" href="html/Day1.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day1.py">Python</a></div></li>
+    <li class="panel"><span class="n">2</span>
+      <div><h2><a href="clips/Day2.mp4">Day 2: Robot Road</a><span class="stars">**</span></h2>
+        <p>A robot hops along a rainbow road, as written and rearranged for the longest hops.</p></div>
+      <div class="links"><a class="btn" href="clips/Day2.mp4">▶ Animation</a><a class="btn alt" href="html/Day2.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day2.py">Python</a></div></li>
+    <li class="panel"><span class="n">3</span>
+      <div><h2><a href="clips/Day3.mp4">Day 3: Foggy Forest</a><span class="stars">**</span></h2>
+        <p>Squares with a tree on every corner, grid-aligned and at any rotation.</p></div>
+      <div class="links"><a class="btn" href="clips/Day3.mp4">▶ Animation</a><a class="btn alt" href="html/Day3.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day3.py">Python</a></div></li>
+    <li class="panel"><span class="n">4</span>
+      <div><h2><a href="clips/Day4.mp4">Day 4: Perilous Pier</a><span class="stars">**</span></h2>
+        <p>Reprinting damaged barcodes with the shortest repeating instructions.</p></div>
+      <div class="links"><a class="btn" href="clips/Day4.mp4">▶ Animation</a><a class="btn alt" href="html/Day4.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day4.py">Python</a></div></li>
+    <li class="panel"><span class="n">5</span>
+      <div><h2><a href="clips/Day5.mp4">Day 5: Rhythmic Factory</a><span class="stars">**</span></h2>
+        <p>A microwave with strange buttons: which numbers are a few presses away?</p></div>
+      <div class="links"><a class="btn" href="clips/Day5.mp4">▶ Animation</a><a class="btn alt" href="html/Day5.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day5.py">Python</a></div></li>
+    <li class="panel"><span class="n">6</span>
+      <div><h2><a href="clips/Day6.mp4">Day 6: Obscured Airfield</a><span class="stars">**</span></h2>
+        <p>Untangling the airfield lights from their wiring alone.</p></div>
+      <div class="links"><a class="btn" href="clips/Day6.mp4">▶ Animation</a><a class="btn alt" href="html/Day6.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day6.py">Python</a></div></li>
+    <li class="panel"><span class="n">7</span>
+      <div><h2><a href="clips/Day7.mp4">Day 7: Lava Flows</a><span class="stars">**</span></h2>
+        <p>Following the hat note's chain of locations, then solving it as equations.</p></div>
+      <div class="links"><a class="btn" href="clips/Day7.mp4">▶ Animation</a><a class="btn alt" href="html/Day7.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day7.py">Python</a></div></li>
+    <li class="panel"><span class="n">8</span>
+      <div><h2><a href="clips/Day8.mp4">Day 8: Word Pass</a><span class="stars">**</span></h2>
+        <p>A string that grows into a tree, and letters walked back from 10<sup>14</sup>.</p></div>
+      <div class="links"><a class="btn" href="clips/Day8.mp4">▶ Animation</a><a class="btn alt" href="html/Day8.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day8.py">Python</a></div></li>
+    <li class="panel"><span class="n">9</span>
+      <div><h2><a href="clips/Day9.mp4">Day 9: Peaceful Parlor</a><span class="stars">**</span></h2>
+        <p>Deducing a damaged mainboard's traces until a thousand chains close into one loop.</p></div>
+      <div class="links"><a class="btn" href="clips/Day9.mp4">▶ Animation</a><a class="btn alt" href="html/Day9.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day9.py">Python</a></div></li>
+    <li class="panel"><span class="n">10</span>
+      <div><h2><a href="clips/Day10.mp4">Day 10: Icy Expanse</a><span class="stars">**</span></h2>
+        <p>Guiding robots through crystal mazes to shelter, one by one and then by broadcast.</p></div>
+      <div class="links"><a class="btn" href="clips/Day10.mp4">▶ Animation</a><a class="btn alt" href="html/Day10.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day10.py">Python</a></div></li>
+    <li class="panel"><span class="n">11</span>
+      <div><h2><a href="clips/Day11.mp4">Day 11: Sprawling Warehouse</a><span class="stars">**</span></h2>
+        <p>Running a one-register program forwards, then undoing it on ranges to find every input that leads to 2026.</p></div>
+      <div class="links"><a class="btn" href="clips/Day11.mp4">▶ Animation</a><a class="btn alt" href="html/Day11.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day11.py">Python</a></div></li>
+    <li class="panel"><span class="n">12</span>
+      <div><h2><a href="clips/Day12.mp4">Day 12: Unfathomable Workshop</a><span class="stars">**</span></h2>
+        <p>Zooming out through a self-similar maze, 19¹⁰ cells wide, where every block shrinks to its doorways.</p></div>
+      <div class="links"><a class="btn" href="clips/Day12.mp4">▶ Animation</a><a class="btn alt" href="html/Day12.html" title="Runs in the browser on your own puzzle input">Interactive*</a><a class="btn src" href="Python/Day12.py">Python</a></div></li>
+  </ol>
+
+  <div class="total" id="total"></div>
+
+  <footer>Puzzles by <a href="https://adventofcode.com/" style="color:#77779a">Advent of Code</a>. Solutions use the Python standard library only;
+    animations are plain HTML, CSS and canvas.</footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+  // Star count from the list itself, so adding a day is one <li>.
+  const stars = [...document.querySelectorAll('#days .stars')].reduce((s, e) => s + e.textContent.trim().length, 0);
+  document.getElementById('total').textContent = `${stars} stars collected`;
+
+  // Garland, as on the day pages.
+  const colors = ['#ff4d4d', '#33dd66', '#ffd84d', '#4da6ff'];
+  const garland = document.getElementById('garland');
+  function buildGarland() {
+    const w = garland.clientWidth || innerWidth;
+    const fs = parseFloat(getComputedStyle(garland).fontSize) || 15;
+    const cnt = Math.max(10, Math.round(w / (fs * 2.8)));
+    if (garland.childElementCount === cnt) return;
+    garland.innerHTML = '';
+    for (let i = 0; i < cnt; i++) {
+      const b = document.createElement('i');
+      b.style.setProperty('--c', colors[i % 4]);
+      b.style.setProperty('--d', `${(i * 0.37) % 1.6}s`);
+      garland.appendChild(b);
+    }
+  }
+
+  // Snow, as on the day pages.
+  const sc = document.getElementById('snow'), sx = sc.getContext('2d');
+  let flakes = [];
+  function sizeSnow() {
+    sc.width = innerWidth * dpr; sc.height = innerHeight * dpr;
+    sc.style.width = `${innerWidth}px`; sc.style.height = `${innerHeight}px`;
+    const cnt = reduceMotion ? 0 : Math.round(innerWidth / 16);
+    flakes = Array.from({ length: cnt }, () => ({
+      x: Math.random() * innerWidth, y: Math.random() * innerHeight,
+      r: 0.6 + Math.random() * 1.8, v: 12 + Math.random() * 30, p: Math.random() * 6.28,
+    }));
+  }
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    sx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sx.clearRect(0, 0, innerWidth, innerHeight);
+    sx.fillStyle = 'rgba(255,255,255,0.55)';
+    for (const f of flakes) {
+      f.y += f.v * dt;
+      f.x += Math.sin(f.y / 45 + f.p) * 0.35;
+      if (f.y > innerHeight + 4) { f.y = -4; f.x = Math.random() * innerWidth; }
+      sx.beginPath();
+      sx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      sx.fill();
+    }
+    requestAnimationFrame(frame);
+  }
+  addEventListener('resize', () => { sizeSnow(); buildGarland(); });
+  buildGarland();
+  sizeSnow();
+  if (flakes.length) requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

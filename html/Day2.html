@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 2 Robot Road</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  h1 .credit code { color: var(--green); font: inherit; }
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub .rb span { font-weight: 700; }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 7.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--red), var(--gold)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start; }
+  .road-wrap { padding: 10px; }
+  .road-box { position: relative; }
+  #road { display: block; width: 100%; }
+  .side { display: grid; gap: 14px; align-content: start; }
+  .side .left h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .hops h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .side ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .22em; }
+  .side li { display: grid; grid-template-columns: 2.2ch 1fr 4.5ch; gap: .55em; align-items: center; font-variant-numeric: tabular-nums; }
+  .side li .lab { font-weight: 700; }
+  .side li .c { color: var(--muted); text-align: right; }
+  .side li.hot .c { color: var(--bright); }
+  .side li.hot .lab { text-shadow: 0 0 6px currentColor; }
+  .track { height: .55em; background: #1d1d38; border-radius: .3em; overflow: hidden; }
+  .track span { display: block; height: 100%; border-radius: .3em; transition: width .12s linear; }
+  .side .hops li { grid-template-columns: 2.2ch 1fr 8.5ch; }
+  .duo { display: grid; gap: 2px; }
+  .duo .track { height: .38em; }
+  .duo .a { background: var(--gold); box-shadow: 0 0 5px rgba(255, 216, 77, .6); }
+  .duo .b { background: var(--ice); box-shadow: 0 0 5px rgba(127, 212, 255, .6); }
+  .hops .c .ga { color: var(--gold); }
+  .hops .c .ib { color: var(--ice); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "road road" "side side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g" "h h" "road stats" "road side" "road res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .road-wrap { grid-area: road; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .road-box { flex: 1; min-height: 0; }
+  body.rec #road { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; grid-template-columns: 1fr 1fr; font-size: .74em; }
+  body.rec .side .note { display: none; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+    .track span { transition: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 2: Robot Road. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/2/input" target="_blank" rel="noopener">adventofcode.com/2026/day/2/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day2.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day2.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (or a sample such as obbvb)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Run one instruction on both robots">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="45" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Drive phase
+          <select id="recDur">
+            <option value="12">12 s</option>
+            <option value="18" selected>18 s</option>
+            <option value="25">25 s</option>
+            <option value="40">40 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 2: Robot Road ---</span><span class="credit">solved in Python with modular arithmetic</span></h1>
+        <p class="sub">The road repeats <span class="rb"><span style="color:#ff4d4d">r</span><span style="color:#ff9a2e">o</span><span style="color:#ffe14d">y</span><span style="color:#33dd66">g</span><span style="color:#4da6ff">b</span><span style="color:#b86bff">v</span></span> forever; each instruction sends the robot to the <b>next</b> waypoint of that colour.
+          The <span class="g">gold robot</span> runs the program as written. The <span class="i">icy robot</span> runs the same colours rearranged, always taking the hop that goes furthest.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k">Instruction</div><div class="v" id="sIdx">0</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k">Part 1 distance</div><div class="v" id="sD1">0</div></div>
+        <div class="stat p2"><div class="k">Part 2 distance</div><div class="v" id="sD2">0</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel road-wrap">
+          <div class="road-box" id="roadBox">
+            <canvas id="road" aria-label="Two robots hopping along an endless road of coloured waypoints; gold follows the program as written, icy follows the greedy rearrangement"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel left"><h2>❄ Colours left (Part 2)</h2><ol id="remList"></ol>
+            <div class="note">Before each hop the icy robot tries 6, then 5, … 1. Each length leads to a different colour, so there's never a tie.</div></div>
+          <div class="panel hops"><h2>★ Hop lengths</h2><ol id="histList"></ol></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Distance for the program as written</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Distance for the greedy rearrangement</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>(target - position - 1) % 6 + 1</code> for Part 1 and <code>greedy_distance</code> for Part 2: try hops of 6, 5, … 1 and take the first colour still left.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen, speed (read-only here)
+
+  const WP = 'roygbv';
+  const WPC = [[255, 77, 77], [255, 154, 46], [255, 225, 77], [51, 221, 102], [77, 166, 255], [184, 107, 255]];
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const LANE = [
+    { name: 'PART 1 · as written', color: '#ffd84d', rgb: [255, 216, 77] },
+    { name: 'PART 2 · greedy', color: '#7fd4ff', rgb: [127, 212, 255] },
+  ];
+
+  // ---------------- state ----------------
+  let n = 0, progs = ['', ''], pos = [null, null], steps = [null, null], hist = [null, null], rem2 = null, totals = [0n, 0n], colTotal = [];
+  let idx = 0;                      // instructions executed (same for both robots)
+  let hopStart = -1e9, hopDur = 0;
+  const SHOW_MS = 2400;
+
+  // recording pace
+  let recSlowN = 0, recFast = 0, fastStart = 0;
+  const REC_SLOW = 2;               // hops per second while the first few instructions play
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const p = text.trim(); // Python: file.read().strip()
+    if (!p) throw new Error('The input is empty.');
+    const bad = p.search(/[^roygbv]/);
+    if (bad >= 0) throw new Error(`"${JSON.stringify(p[bad]).slice(1, -1)}" at position ${bad + 1} isn't one of r o y g b v.`);
+    return p;
+  }
+  // ---------------- the puzzle (mirrors Python/Day2.py) ----------------
+  // Everything is precomputed; the animation only moves `idx`.
+  function solve(p) {
+    n = p.length;
+    const mod6 = (x) => ((x % 6) + 6) % 6;
+    for (let L = 0; L < 2; L++) {
+      pos[L] = new Int32Array(n + 1);
+      steps[L] = new Uint8Array(n);
+      hist[L] = new Int32Array((n + 1) * 6);   // hist[L][k*6 + s-1] = hops of length s among the first k
+    }
+    const record = (L, k, s) => {
+      steps[L][k] = s;
+      pos[L][k + 1] = pos[L][k] + s;
+      hist[L].copyWithin((k + 1) * 6, k * 6, k * 6 + 6);
+      hist[L][(k + 1) * 6 + s - 1]++;
+      totals[L] += BigInt(s);
+    };
+    totals = [0n, 0n];
+
+    // Part 1: distance += (target - position - 1) % 6 + 1
+    let position = 0;
+    for (let k = 0; k < n; k++) {
+      const target = WP.indexOf(p[k]);
+      record(0, k, mod6(target - position - 1) + 1);
+      position = target;
+    }
+
+    // Part 2: greedy_distance, longest hop first (6 = same colour, 5 = the colour before it, ...)
+    const remaining = [0, 0, 0, 0, 0, 0];
+    for (const ch of p) remaining[WP.indexOf(ch)]++;
+    colTotal = remaining.slice();
+    rem2 = new Int32Array((n + 1) * 6);
+    rem2.set(remaining, 0);
+    let q = '';
+    position = 0;
+    for (let k = 0; k < n; k++) {
+      for (let s = 6; s >= 1; s--) {
+        const target = (position + s) % 6;
+        if (remaining[target]) {
+          remaining[target]--;
+          q += WP[target];
+          record(1, k, s);
+          position = target;
+          break;
+        }
+      }
+      rem2.set(remaining, (k + 1) * 6);
+    }
+    progs = [p, q];
+  }
+
+  function setData(p, label) {
+    solve(p);
+    $('#sourceTxt').textContent = `Input: ${label} · ${n} instructions`;
+    buildLists();
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#road'), ctx = cv.getContext('2d');
+  let W = 0, H = 0, T = 40, lanes = [], ov = null, orbSprites = [], robotSprites = [];
+
+  function layout() {
+    if (!n) return;
+    AoC.buildGarland();
+    const box = $('#roadBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.max(300, Math.min(500, cw * 0.56));
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = Math.round(cw * dpr);
+    H = cv.height = Math.round(ch * dpr);
+
+    const ovH = Math.max(46 * dpr, H * 0.15);
+    const laneH = (H - ovH) / 2;
+    T = Math.min(W / 13, laneH / 3.9);
+    const fs = Math.max(11 * dpr, Math.min(22 * dpr, laneH * 0.085, W / 46));
+    lanes = [0, 1].map((L) => {
+      const top = L * laneH;
+      const labelY = top + fs * 1.15;
+      const tapeY = labelY + fs * 1.55;
+      const roadY = top + laneH - T * 0.62;
+      const robotBase = roadY - T * 0.24;
+      const robotH = T * 1.2;
+      const hopH = Math.max(T * 0.35, (robotBase - robotH * 0.55) - (tapeY + fs * 0.9) - T * 0.45); // leave room for the "+s" label
+      return { top, h: laneH, fs, labelY, tapeY, roadY, robotBase, robotH, hopH };
+    });
+    ov = { top: 2 * laneH, h: ovH, fs };
+    buildSprites();
+  }
+
+  function orbSprite(rgb, glow) {
+    const size = Math.ceil(T * 1.3);
+    const oc = document.createElement('canvas');
+    oc.width = oc.height = size;
+    const g = oc.getContext('2d');
+    const c = size / 2, r = T * 0.19;
+    const h = g.createRadialGradient(c, c, 0, c, c, size / 2);
+    h.addColorStop(0, css(rgb, 0.55 * glow));
+    h.addColorStop(1, css(rgb, 0));
+    g.fillStyle = h;
+    g.fillRect(0, 0, size, size);
+    const b = g.createRadialGradient(c - r * 0.3, c - r * 0.35, r * 0.08, c, c, r);
+    b.addColorStop(0, 'rgba(255,255,255,0.95)');
+    b.addColorStop(0.35, css(rgb));
+    b.addColorStop(1, css(rgb.map((x) => Math.round(x * 0.5))));
+    g.fillStyle = b;
+    g.beginPath();
+    g.arc(c, c, r, 0, Math.PI * 2);
+    g.fill();
+    return oc;
+  }
+
+  // A small robot in a Santa hat. Anchored bottom-centre.
+  function robotSprite(rgb, h) {
+    const w = Math.ceil(h * 0.9), hh = Math.ceil(h);
+    const oc = document.createElement('canvas');
+    oc.width = w; oc.height = hh;
+    const g = oc.getContext('2d');
+    const u = (x) => x * w, v = (y) => y * hh;
+    // wheels
+    g.fillStyle = '#2a2a40';
+    for (const x of [0.32, 0.68]) { g.beginPath(); g.arc(u(x), v(0.9), v(0.09), 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#55557a';
+    for (const x of [0.32, 0.68]) { g.beginPath(); g.arc(u(x), v(0.9), v(0.035), 0, Math.PI * 2); g.fill(); }
+    // body
+    const bg = g.createLinearGradient(u(0.15), 0, u(0.85), 0);
+    bg.addColorStop(0, '#e9eef5'); bg.addColorStop(1, '#9aa6b8');
+    g.fillStyle = bg;
+    g.beginPath(); g.roundRect(u(0.16), v(0.55), u(0.68), v(0.31), v(0.06)); g.fill();
+    g.fillStyle = css(rgb);
+    g.fillRect(u(0.16), v(0.66), u(0.68), v(0.06));
+    g.fillStyle = '#ff4d4d';
+    g.beginPath(); g.arc(u(0.5), v(0.79), v(0.035), 0, Math.PI * 2); g.fill();
+    // neck + head
+    g.fillStyle = '#6d7891';
+    g.fillRect(u(0.43), v(0.5), u(0.14), v(0.06));
+    g.fillStyle = bg;
+    g.beginPath(); g.roundRect(u(0.2), v(0.27), u(0.6), v(0.24), v(0.06)); g.fill();
+    g.fillStyle = '#0f0f23';
+    g.beginPath(); g.roundRect(u(0.27), v(0.32), u(0.46), v(0.14), v(0.04)); g.fill();
+    g.save();
+    g.shadowColor = css(rgb); g.shadowBlur = v(0.06);
+    g.fillStyle = css(rgb);
+    for (const x of [0.4, 0.6]) { g.beginPath(); g.arc(u(x), v(0.39), v(0.032), 0, Math.PI * 2); g.fill(); }
+    g.restore();
+    // Santa hat
+    g.fillStyle = '#d42a2a';
+    g.beginPath();
+    g.moveTo(u(0.22), v(0.28));
+    g.quadraticCurveTo(u(0.45), v(0.02), u(0.86), v(0.1));
+    g.quadraticCurveTo(u(0.7), v(0.14), u(0.78), v(0.28));
+    g.closePath(); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.roundRect(u(0.17), v(0.24), u(0.66), v(0.065), v(0.03)); g.fill();
+    g.beginPath(); g.arc(u(0.86), v(0.1), v(0.045), 0, Math.PI * 2); g.fill();
+    return oc;
+  }
+
+  function buildSprites() {
+    orbSprites = WPC.map((c) => orbSprite(c, 1));
+    robotSprites = LANE.map((l, L) => robotSprite(l.rgb, lanes[L].robotH));
+  }
+
+  new ResizeObserver(() => layout()).observe($('#roadBox'));
+
+  // ---------------- stepping ----------------
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+  function stepOne(now, dur) {
+    idx++;
+    hopStart = now;
+    hopDur = reduceMotion ? 0 : dur;
+  }
+  function currentHopDur(sp) { return Math.min(480, 850 / sp); }
+
+  function reset() {
+    idx = 0;
+    hopStart = -1e9; hopDur = 0;
+    lastStatKey = lastListKey = '';
+  }
+
+  // ---------------- recording pace ----------------
+  // The clip opens with a few slow hops so viewers can follow the rule, then speeds up.
+  function recStart(recDur) {
+    recSlowN = n >= 60 ? 8 : 0;
+    const slowTime = recSlowN / REC_SLOW, RAMP = 1.5;
+    recFast = recSlowN ? (n - recSlowN) / Math.max(2, recDur - slowTime - RAMP / 2) : n / recDur;
+    fastStart = 0;
+  }
+  function recSpeedAt(now) {
+    if (idx < recSlowN) return REC_SLOW;
+    if (!recSlowN) return recFast;
+    if (!fastStart) fastStart = now;
+    const t = Math.min(1, (now - fastStart) / 1500);
+    return REC_SLOW + (recFast - REC_SLOW) * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  function buildLists() {
+    $('#remList').innerHTML = WP.split('').map((ch, c) =>
+      `<li><span class="lab" style="color:${css(WPC[c])}">${ch}</span><span class="track"><span style="background:${css(WPC[c])};box-shadow:0 0 5px ${css(WPC[c], 0.6)}"></span></span><span class="c"></span></li>`).join('');
+    $('#histList').innerHTML = [1, 2, 3, 4, 5, 6].map((s) =>
+      `<li><span class="lab">+${s}</span><span class="duo"><span class="track"><span class="a"></span></span><span class="track"><span class="b"></span></span></span><span class="c"><span class="ga"></span> <span class="ib"></span></span></li>`).join('');
+  }
+
+  let lastStatKey = '', lastListKey = '';
+  function renderDom() {
+    const k = idx;
+    if (`${k}` !== lastStatKey) {
+      lastStatKey = `${k}`;
+      $('#sIdx').innerHTML = `${k}<small> / ${n}</small>`;
+      $('#sBar').style.width = `${n ? (100 * k) / n : 0}%`;
+      $('#sD1').textContent = pos[0][k];
+      $('#sD2').textContent = pos[1][k];
+    }
+    if (`${k}` === lastListKey) return;
+    lastListKey = `${k}`;
+    const lastCol = k > 0 ? WP.indexOf(progs[1][k - 1]) : -1;
+    $('#remList').querySelectorAll('li').forEach((li, c) => {
+      const r = rem2[k * 6 + c];
+      li.classList.toggle('hot', c === lastCol && A.phase === 'stream');
+      li.querySelector('.track span').style.width = `${colTotal[c] ? (100 * r) / colTotal[c] : 0}%`;
+      li.querySelector('.c').textContent = r;
+    });
+    let mx = 1;
+    for (let s = 0; s < 6; s++) mx = Math.max(mx, hist[0][k * 6 + s], hist[1][k * 6 + s]);
+    const last = k > 0 ? [steps[0][k - 1], steps[1][k - 1]] : [0, 0];
+    $('#histList').querySelectorAll('li').forEach((li, s) => {
+      const a = hist[0][k * 6 + s], b = hist[1][k * 6 + s];
+      li.classList.toggle('hot', A.phase === 'stream' && (last[0] === s + 1 || last[1] === s + 1));
+      li.querySelector('.a').style.width = `${(100 * a) / mx}%`;
+      li.querySelector('.b').style.width = `${(100 * b) / mx}%`;
+      li.querySelector('.ga').textContent = a;
+      li.querySelector('.ib').textContent = b;
+    });
+  }
+
+  // ---------------- drawing ----------------
+  function hopAt(now) {
+    if (idx === 0 || hopDur <= 0) return 1;
+    return Math.min(1, Math.max(0, (now - hopStart) / hopDur));
+  }
+
+  // Robot position (in waypoints) and lift for lane L at hop progress u.
+  function robotAt(L, u) {
+    if (idx === 0) return [0, 0];
+    const a = pos[L][idx - 1], b = pos[L][idx];
+    return [a + (b - a) * ease(u), Math.sin(Math.PI * u) * lanes[L].hopH * Math.pow(steps[L][idx - 1] / 6, 0.7)];
+  }
+
+  function font(px, weight = 400) { return `${weight} ${Math.round(px)}px "Source Code Pro", ui-monospace, monospace`; }
+
+  function drawLane(L, now, u) {
+    const ln = lanes[L], lane = LANE[L], P = pos[L], ST = steps[L];
+    const [rp, lift] = robotAt(L, u);
+    const anchorX = W * 0.3;
+    const cam = rp - anchorX / T;
+    const sx = (p) => (p - cam) * T;
+    const showT = A.phase === 'show' ? (now - A.showStart) / 1000 : -1;
+
+    // lane label + distance
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = font(ln.fs, 700);
+    ctx.fillStyle = lane.color;
+    ctx.textAlign = 'left';
+    ctx.fillText(lane.name, ln.fs * 0.6, ln.labelY);
+    ctx.textAlign = 'right';
+    const numW = ctx.measureText(String(P[n])).width;          // reserve the final width so the label doesn't jitter
+    ctx.fillText(String(Math.round(rp)), W - ln.fs * 0.6, ln.labelY); // the robot started at 0, so its position is its distance
+    ctx.font = font(ln.fs * 0.8);
+    ctx.fillStyle = '#8a8aa6';
+    ctx.fillText('distance', W - ln.fs * 0.6 - numW - ln.fs * 0.5, ln.labelY);
+
+    // instruction tape: the hop in progress sits above the robot, upcoming ones to the right
+    const prog = progs[L];
+    const ts = Math.max(ln.fs * 0.95, T * 0.36);
+    const cur = idx - 1;
+    const glide = idx > 0 ? (1 - ease(u)) * ts : 0;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const jFrom = Math.max(0, cur - Math.ceil(anchorX / ts) - 1), jTo = Math.min(n - 1, cur + Math.ceil((W - anchorX) / ts) + 1);
+    for (let j = jFrom; j <= jTo; j++) {
+      const x = anchorX + (j - cur) * ts + glide;
+      const c = WP.indexOf(prog[j]);
+      if (j === cur) {
+        ctx.save();
+        ctx.strokeStyle = lane.color;
+        ctx.shadowColor = lane.color;
+        ctx.shadowBlur = ln.fs * 0.6;
+        ctx.lineWidth = Math.max(1, dpr * 1.5);
+        ctx.strokeRect(x - ts * 0.48, ln.tapeY - ln.fs * 0.72, ts * 0.96, ln.fs * 1.44);
+        ctx.restore();
+        ctx.font = font(ln.fs * 1.05, 700);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.font = font(ln.fs * 0.9, j < cur ? 400 : 700);
+        ctx.globalAlpha = j < cur ? 0.28 : 0.85;
+      }
+      ctx.fillStyle = css(WPC[c]);
+      ctx.fillText(prog[j], x, ln.tapeY);
+    }
+    ctx.globalAlpha = 1;
+
+    // road band
+    const x0 = Math.max(0, sx(-0.5));
+    const rg = ctx.createLinearGradient(0, ln.roadY - T * 0.32, 0, ln.roadY + T * 0.32);
+    rg.addColorStop(0, '#1d1d3c'); rg.addColorStop(1, '#14142c');
+    ctx.fillStyle = rg;
+    ctx.fillRect(x0, ln.roadY - T * 0.32, W - x0, T * 0.64);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(x0, ln.roadY - T * 0.32, W - x0, Math.max(1, dpr));
+    ctx.fillRect(x0, ln.roadY + T * 0.32, W - x0, Math.max(1, dpr));
+    if (x0 > 0) { // start line
+      ctx.fillStyle = '#ffffff';
+      const cs = T * 0.16;
+      for (let r = 0; r < 4; r++) for (let q = 0; q < 2; q++) if ((r + q) % 2 === 0) ctx.fillRect(x0 + q * cs, ln.roadY - T * 0.32 + r * cs, cs, cs);
+    }
+
+    // waypoints
+    const pFrom = Math.max(0, Math.floor(cam) - 1), pTo = Math.ceil(cam + W / T) + 1;
+    const os = orbSprites[0].width;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = font(T * 0.24, 700);
+    for (let p = pFrom; p <= pTo; p++) {
+      const c = p % 6, x = sx(p);
+      let a = 1;
+      if (showT >= 0 && !reduceMotion) a = 0.45 + 0.55 * Math.max(0, Math.sin(showT * 9 - p * 0.7));
+      ctx.globalAlpha = a;
+      ctx.drawImage(orbSprites[c], x - os / 2, ln.roadY - os / 2);
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = css(WPC[c]);
+      ctx.fillText(WP[c], x, ln.roadY + T * 0.48);
+    }
+    ctx.globalAlpha = 1;
+
+    // target ring for the upcoming hop (only when slow enough to read)
+    const slow = !A.playing || (A.rec ? recSpeedAt(now) : A.speed) <= 6;
+    if (A.phase === 'stream' && idx < n && u >= 1 && slow) {
+      const tx = sx(P[idx + 1]);
+      ctx.save();
+      ctx.strokeStyle = lane.color;
+      ctx.lineWidth = Math.max(1.5 * dpr, T * 0.05);
+      ctx.setLineDash([T * 0.1, T * 0.07]);
+      ctx.lineDashOffset = reduceMotion ? 0 : -(now / 40) * dpr;
+      ctx.shadowColor = lane.color; ctx.shadowBlur = T * 0.2;
+      ctx.beginPath(); ctx.arc(tx, ln.roadY, T * 0.33, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    // hop trail: recent arcs traced by the robot's middle
+    const midY = ln.robotBase - ln.robotH * 0.45;
+    ctx.save();
+    ctx.lineWidth = Math.max(1.2 * dpr, T * 0.045);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = lane.color;
+    ctx.shadowColor = lane.color; ctx.shadowBlur = T * 0.15;
+    const TRAIL = 10;
+    for (let j = Math.max(1, idx - TRAIL); j <= idx; j++) {
+      const uu = j === idx ? u : 1;
+      const a = P[j - 1], b = P[j], hh = ln.hopH * Math.pow(ST[j - 1] / 6, 0.7);
+      ctx.globalAlpha = 0.12 + 0.6 * (1 - (idx - j) / TRAIL);
+      ctx.beginPath();
+      const segs = 18;
+      for (let k = 0; k <= segs; k++) {
+        const t = (k / segs) * uu;
+        const x = sx(a + (b - a) * ease(t)), y = midY - Math.sin(Math.PI * t) * hh;
+        if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+      if (idx - j < 3 && sx(b) > -T && sx(a) < W + T) {
+        ctx.globalAlpha *= Math.max(0, uu * 2 - 1); // fade in over the second half of the hop
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = lane.color;
+        ctx.font = font(T * 0.28, 700);
+        ctx.fillText(`+${ST[j - 1]}`, sx((a + b) / 2), midY - hh - T * 0.22);
+        ctx.shadowBlur = T * 0.15;
+      }
+    }
+    ctx.restore();
+
+    // robot
+    const spr = robotSprites[L];
+    let bounce = 0;
+    if (showT >= 0 && !reduceMotion) bounce = Math.abs(Math.sin(showT * 5 + L)) * T * 0.35;
+    ctx.drawImage(spr, anchorX - spr.width / 2, ln.robotBase - spr.height - lift - bounce);
+
+    // lane divider
+    if (L === 0) {
+      ctx.fillStyle = '#2a2a4a';
+      ctx.fillRect(0, ln.top + ln.h - Math.max(1, dpr), W, Math.max(1, dpr));
+    }
+  }
+
+  // Race overview: both odometers on one scale, 0 … 6 × n (the most any program could travel).
+  function drawOverview(now, u) {
+    const fs = ov.fs * 0.85;
+    const left = fs * 0.8, right = W - fs * 0.8;
+    const y = ov.top + ov.h * 0.55;
+    const max = 6 * n;
+    const X = (d) => left + ((right - left) * d) / max;
+    ctx.fillStyle = '#22223d';
+    ctx.fillRect(left, y - dpr, right - left, 2 * dpr);
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'center';
+    ctx.font = font(fs * 0.8);
+    ctx.fillStyle = '#555577';
+    const tick = Math.pow(10, Math.floor(Math.log10(Math.max(1, max / 4))));
+    const stepT = max / tick > 8 ? tick * 2 : tick;
+    for (let d = 0; d <= max; d += stepT) {
+      ctx.fillRect(X(d) - dpr / 2, y - 4 * dpr, dpr, 8 * dpr);
+      ctx.fillText(String(d), X(d), y + 6 * dpr);
+    }
+    ctx.fillStyle = '#8a8aa6';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.font = font(fs * 0.85);
+    ctx.fillText(`max 6 × ${n} = ${max}`, right, ov.top + ov.h * 0.55 - fs * 0.9);
+    for (let L = 0; L < 2; L++) {
+      const d = idx === 0 ? 0 : pos[L][idx - 1] + (pos[L][idx] - pos[L][idx - 1]) * ease(u);
+      const x = X(d), c = LANE[L].color;
+      ctx.save();
+      ctx.fillStyle = c;
+      ctx.shadowColor = c; ctx.shadowBlur = fs * 0.6;
+      ctx.fillRect(left, y - (L ? -dpr : 3 * dpr), x - left, 2 * dpr);
+      ctx.beginPath();
+      const s = fs * 0.45, dir = L ? 1 : -1;
+      ctx.moveTo(x, y + dir * 3 * dpr);
+      ctx.lineTo(x - s, y + dir * (3 * dpr + s * 1.3));
+      ctx.lineTo(x + s, y + dir * (3 * dpr + s * 1.3));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.font = font(fs * 0.85);
+    ctx.fillStyle = '#8a8aa6';
+    ctx.fillText('odometers', left, ov.top + ov.h * 0.55 - fs * 0.9);
+  }
+
+  function draw(now) {
+    if (!n || !lanes.length || !robotSprites.length) return;
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, W, H);
+    const u = hopAt(now);
+    drawLane(0, now, u);
+    drawLane(1, now, u);
+    drawOverview(now, u);
+  }
+
+  // ---------------- results ----------------
+  // Part terms: steps × how many instructions took that many steps, longest first.
+  function results() {
+    return [0, 1].map((L) => {
+      const terms = [];
+      for (let s = 6; s >= 1; s--) { const c = hist[L][n * 6 + s - 1]; if (c) terms.push(`${s}×${c}`); }
+      return { terms, sep: '+', value: totals[L] };
+    });
+  }
+
+  AoC.start({
+    day: 2,
+    parse,
+    load: setData,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= n,
+    step: (now, sp) => stepOne(now, currentHopDur(sp)),
+    tail: () => hopDur,
+    skip: () => { idx = n; hopStart = -1e9; },
+    frame: (now) => { if (n) renderDom(); draw(now); },
+    speed: (v) => { const s = Math.max(1, Math.round(Math.pow(500, v / 100))); return [s, `${s} hop${s === 1 ? '' : 's'} / s`]; },
+    recStart,
+    recSpeed: recSpeedAt,
+    showMs: SHOW_MS,
+    onResults: () => { lastListKey = ''; },
+    results,
+    resultTiming: { pre: 300, per: 260, count: 1200, post: 350 },
+    doneText: '★ ★  Both parts solved. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>

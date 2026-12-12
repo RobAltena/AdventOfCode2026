@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 12 Unfathomable Workshop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  .sub { color: var(--muted); max-width: 82ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+
+  /* ---------- panels & controls ---------- */
+  .speed output { color: var(--text); min-width: 7.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1fr 1.2fr 1.5fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .lad h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .side .mag h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .lad, .mag { display: flex; flex-direction: column; min-height: 0; }
+  .ladder { font-size: .74em; font-variant-numeric: tabular-nums; line-height: 1.6; }
+  .ln { display: grid; grid-template-columns: 2.4em 5.6em minmax(0, 1fr); gap: .4em; color: #44446a; white-space: nowrap; border-radius: 3px; padding: 0 .3em; }
+  .ln .w { text-align: right; }
+  .ln .s { text-align: right; overflow: hidden; text-overflow: ellipsis; }
+  .ln.done { color: #8a8aa6; }
+  .ln.done .s { color: var(--gold); }
+  .ln.cur { background: #1b1b38; color: var(--bright); }
+  .ln.cur .s { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  #zoom { display: block; width: 100%; aspect-ratio: 1 / 1; max-height: 230px; }
+  .mag .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 4.6em; font-variant-numeric: tabular-nums; }
+  .cap b { color: var(--text); font-weight: 400; }
+  .cap code { color: var(--text); }
+  .cap .g { color: var(--gold); }
+  .cap .i { color: var(--ice); }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  #results { grid-template-columns: minmax(0, 1fr); }
+  #part2 { display: none; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .85fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; min-height: 0; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec.tall .side { height: 15em; }
+  body.rec.tall .ladder { font-size: .78em; line-height: 1.5; }
+  body.rec.tall .mag .cap { min-height: 0; }
+  body.rec .ladder { font-size: .85em; }
+  body.rec .mag { flex: 1; }
+  body.rec #zoom { flex: 1; min-height: 0; max-height: none; aspect-ratio: auto; }
+  body.rec .mag .cap { min-height: 4.2em; }
+  body.rec .side .note { display: none; }
+  body.rec.wide #results { align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:last-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 12: Unfathomable Workshop. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/12/input" target="_blank" rel="noopener">adventofcode.com/2026/day/12/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day12.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day12.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder='…or paste your puzzle input here (blocks starting with Room "T":)'></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Cross the next tile">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="50" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Moving
+          <select id="recDur">
+            <option value="20">20 s</option>
+            <option value="24" selected>24 s</option>
+            <option value="28">28 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 12: Unfathomable Workshop ---</span><span class="credit">solved in Python: every block shrinks to its doorways</span></h1>
+        <p class="sub">Seen from outside, every room type is a pipe piece: it joins some of its four doorways.
+          Its recursive layout is a maze of smaller pieces that joins <b>the same sides</b>, so each block only needs its doorways and the steps between them.
+          Each zoom level finds the <span class="g">shortest path</span> across 19×19 such blocks.
+          Every <code>T</code> block in that layout is a copy of the whole previous level, so the view zooms out of one of them.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k">Zoom level</div><div class="v" id="sLevel">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat"><div class="k">Map width</div><div class="v" id="sWidth">–</div></div>
+        <div class="stat p1"><div class="k">Steps</div><div class="v" id="sSteps">0</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="The workshop at the current zoom level: 19 by 19 tiles, with the shortest path from the left wall to the right wall traced in gold"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel lad"><h2>🔭 Zoom levels</h2>
+            <div class="ladder" id="ladder"></div></div>
+          <div class="panel mag"><h2>🔍 Inside the tile</h2>
+            <canvas id="zoom" aria-label="The tile the path is crossing, one level deeper"></canvas>
+            <div class="cap" id="cap">Press Play to start.</div>
+            <div class="note">Widths are in cells. The path inside each tile is drawn one level deeper than the tiles themselves.</div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Fewest steps from the leftmost column to the rightmost column</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two ---</h2>
+          <div class="factors"></div>
+          <div class="answer"><code>?</code></div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>room_block</code> (the steps between a room's doorways), <code>combine</code> (Dijkstra across a 19×19 layout of blocks,
+    keeping only the outer doorways that lead somewhere) and <code>fewest_steps</code>, with every distance as BigInt.</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255];
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const START = 'T', EXPANSIONS = 8;
+  const ZOOM_MS = reduceMotion ? 0 : 1100, REC_ZOOM_MS = reduceMotion ? 0 : 800;
+  const SHOW_MS = 1400, REC_SLOW = 4, REC_SLOW_N = 5;
+  const SIDE_NAME = ['the top', 'the right', 'the bottom', 'the left'];
+  const SIDES = [[-1, 0, 2], [0, 1, 3], [1, 0, 0], [0, -1, 1]];   // U R D L: step and the side it faces
+
+  // ---------------- input ----------------
+  function parse(text) {
+    const rooms = {};
+    const re = /Room "(.)":\s*\n([\s\S]*?)(?=Room "|$)/g;
+    let m;
+    while ((m = re.exec(text.replace(/\r/g, '')))) {
+      const lines = m[2].split(/\s+/).filter(Boolean), n = lines[0] ? lines[0].length : 0;
+      if (!n || lines.length < 2 * n) throw new Error(`Room "${m[1]}" needs two ${n}×${n} diagrams.`);
+      rooms[m[1]] = { rec: lines.slice(0, n), mun: lines.slice(n, 2 * n) };
+    }
+    const names = Object.keys(rooms);
+    if (!names.length) throw new Error('No rooms found: expected blocks starting with Room "X":');
+    if (!rooms[START]) throw new Error(`There is no room "${START}" to start from.`);
+    const n = rooms[START].rec.length;
+    for (const [k, r] of Object.entries(rooms)) {
+      if (![...r.rec, ...r.mun].every((l) => l.length === n)) throw new Error(`Room "${k}" is not ${n}×${n}.`);
+      if (!r.mun.every((l) => /^[#.]+$/.test(l))) throw new Error(`Room "${k}": the mundane diagram may only hold # and .`);
+      for (const l of r.rec) for (const ch of l) if (!rooms[ch]) throw new Error(`Room "${k}" uses an unknown room "${ch}".`);
+    }
+    return { rooms, n };
+  }
+
+  // ---------------- solving (mirrors room_block, prune, combine) ----------------
+  let rooms = {}, names = [], n = 0, LV = 0;
+  let blk = [];          // blk[L][name] = { ports: [{s, off, cell?, id?}], d: [[BigInt|null]] }; level L block is n^(L+1) cells wide
+  let graphs = [];       // graphs[L][name] for L >= 1: the layout graph the block was built from
+  let best = [];         // best[L] = { a, b, d }: left -> right across T at level L
+  let stages = [];       // stages[L] = { trav: [...], cum: [BigInt], zoomTile }
+  let answer = 0n;
+
+  function bfs(m, start) {
+    const N = m.length, dist = new Map([[start.join(), 0]]), prev = new Map(), q = [start];
+    for (let h = 0; h < q.length; h++) {
+      const [r, c] = q[h];
+      for (const [dr, dc] of SIDES) {
+        const rr = r + dr, cc = c + dc, k = `${rr},${cc}`;
+        if (rr >= 0 && rr < N && cc >= 0 && cc < N && m[rr][cc] === '.' && !dist.has(k)) {
+          dist.set(k, dist.get(`${r},${c}`) + 1); prev.set(k, [r, c]); q.push([rr, cc]);
+        }
+      }
+    }
+    return { dist, prev };
+  }
+
+  function prune(ports, d) {
+    const keep = ports.map((_, a) => a).filter((a) => d[a].some((x) => x !== null));
+    return { ports: keep.map((a) => ports[a]), d: keep.map((a) => keep.map((b) => d[a][b])) };
+  }
+
+  function roomBlock(m) {
+    const N = m.length;
+    const side = (s, i) => [[0, i], [i, N - 1], [N - 1, i], [i, 0]][s];
+    const doors = [];
+    for (let s = 0; s < 4; s++) for (let i = 0; i < N; i++) {
+      const cell = side(s, i);
+      if (m[cell[0]][cell[1]] === '.') doors.push({ s, off: i, cell });
+    }
+    const d = doors.map((p, a) => {
+      const { dist } = bfs(m, p.cell);
+      return doors.map((q, b) => (b !== a && dist.has(q.cell.join()) ? BigInt(dist.get(q.cell.join())) : null));
+    });
+    return prune(doors, d);
+  }
+
+  function buildGraph(layout, blocks, size) {
+    const N = layout.length, nodeOf = new Map(), info = [], adj = [], outer = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const b = blocks[layout[r][c]], base = info.length;
+      b.ports.forEach((p, a) => {
+        const id = info.length;
+        info.push({ r, c, a }); adj.push([]);
+        nodeOf.set(`${r},${c},${p.s},${p.off}`, id);
+        if ((p.s === 0 && r === 0) || (p.s === 2 && r === N - 1)) outer.push({ s: p.s, off: c * size + p.off, id });
+        if ((p.s === 1 && c === N - 1) || (p.s === 3 && c === 0)) outer.push({ s: p.s, off: r * size + p.off, id });
+      });
+      b.d.forEach((row, i) => row.forEach((w, j) => { if (w !== null) adj[base + i].push([base + j, w]); }));
+    }
+    info.forEach(({ r, c, a }, id) => {
+      const p = blocks[layout[r][c]].ports[a], [dr, dc, facing] = SIDES[p.s];
+      const v = nodeOf.get(`${r + dr},${c + dc},${facing},${p.off}`);
+      if (v !== undefined) adj[id].push([v, 1n]);
+    });
+    return { info, adj, outer, layout };
+  }
+
+  function dijkstra(g, src) {
+    const dist = new Array(g.info.length).fill(null), prev = new Int32Array(g.info.length).fill(-1);
+    const heap = [];
+    const push = (d, u) => {
+      heap.push([d, u]);
+      let i = heap.length - 1;
+      while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; }
+    };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        let i = 0;
+        for (;;) {
+          const l = 2 * i + 1, r = l + 1;
+          let m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === i) break;
+          [heap[m], heap[i]] = [heap[i], heap[m]]; i = m;
+        }
+      }
+      return top;
+    };
+    dist[src] = 0n; push(0n, src);
+    while (heap.length) {
+      const [d, u] = pop();
+      if (d > dist[u]) continue;
+      for (const [v, w] of g.adj[u]) {
+        if (dist[v] === null || d + w < dist[v]) { dist[v] = d + w; prev[v] = u; push(d + w, v); }
+      }
+    }
+    return { dist, prev };
+  }
+
+  function combine(g) {
+    const d = g.outer.map((o, a) => {
+      const { dist } = dijkstra(g, o.id);
+      return g.outer.map((q, b) => (b !== a && dist[q.id] !== null ? dist[q.id] : null));
+    });
+    return prune(g.outer.map((o) => ({ s: o.s, off: o.off, id: o.id })), d);
+  }
+
+  const leftRight = (b) => {
+    let out = null;
+    b.ports.forEach((p, a) => b.ports.forEach((q, c) => {
+      if (p.s === 3 && q.s === 1 && b.d[a][c] !== null && (out === null || b.d[a][c] < out.d)) out = { a, b: c, d: b.d[a][c] };
+    }));
+    return out;
+  };
+
+  // The tiles a shortest path crosses inside block `name` at level L >= 1, from its port a to its port b
+  const routeCache = new Map();
+  function route(L, name, a, b) {
+    const key = `${L}|${name}|${a}|${b}`;
+    if (routeCache.has(key)) return routeCache.get(key);
+    const g = graphs[L][name], bl = blk[L][name];
+    const src = bl.ports[a].id, dst = bl.ports[b].id, { prev } = dijkstra(g, src);
+    const path = [];
+    for (let u = dst; u !== -1; u = prev[u]) path.push(u);
+    path.reverse();
+    const out = [];
+    let hop = 0n;   // steps from one tile's doorway into the next tile, counted with the crossing that follows
+    for (let k = 1; k < path.length; k++) {
+      const x = g.info[path[k - 1]], y = g.info[path[k]];
+      if (x.r === y.r && x.c === y.c) {
+        const t = g.layout[x.r][x.c];
+        out.push({ r: x.r, c: x.c, t, a: x.a, b: y.a, w: blk[L - 1][t].d[x.a][y.a], hop });
+        hop = 0n;
+      } else hop += 1n;
+    }
+    routeCache.set(key, out);
+    return out;
+  }
+
+  // The cells a shortest path takes through room `name` from door a to door b
+  function roomPath(name, a, b) {
+    const key = `0|${name}|${a}|${b}`;
+    if (routeCache.has(key)) return routeCache.get(key);
+    const m = rooms[name].mun, ports = blk[0][name].ports, { prev } = bfs(m, ports[a].cell);
+    const cells = [];
+    for (let c = ports[b].cell; c; c = prev.get(c.join())) cells.push(c);
+    cells.reverse();
+    routeCache.set(key, cells);
+    return cells;
+  }
+
+  function load(data, label) {
+    rooms = data.rooms; n = data.n; names = Object.keys(rooms);
+    LV = EXPANSIONS + 1;
+    routeCache.clear();
+    blk = [{}]; graphs = [null];
+    for (const k of names) blk[0][k] = roomBlock(rooms[k].mun);
+    let size = n;
+    for (let L = 1; L <= LV; L++) {
+      blk[L] = {}; graphs[L] = {};
+      for (const k of names) { graphs[L][k] = buildGraph(rooms[k].rec, blk[L - 1], size); blk[L][k] = combine(graphs[L][k]); }
+      size *= n;
+    }
+    best = blk.map((b) => leftRight(b[START]));
+    if (best.some((x) => x === null)) throw new Error(`Room "${START}" cannot be crossed from left to right at every level.`);
+    answer = best[LV].d;
+
+    // stage 0: the cells of room T; stage L >= 1: the tiles of T's layout at level L
+    stages = [];
+    const cells = roomPath(START, best[0].a, best[0].b);
+    stages.push({ trav: cells.map((c, j) => ({ r: c[0], c: c[1], w: j ? 1n : 0n })), zoomTile: null });
+    // every T tile in T's layout is a copy of the previous level: zoom out of the one nearest the centre
+    let zoomTile = null;
+    rooms[START].rec.forEach((row, r) => [...row].forEach((ch, c) => {
+      const dd = (r - (n - 1) / 2) ** 2 + (c - (n - 1) / 2) ** 2;
+      if (ch === START && (!zoomTile || dd < zoomTile.dd)) zoomTile = { r, c, dd };
+    }));
+    for (let L = 1; L <= LV; L++) stages.push({ trav: route(L, START, best[L].a, best[L].b), zoomTile });
+    for (const st of stages) {
+      let s = 0n;
+      st.cum = st.trav.map((t) => (s += t.w + (t.hop || 0n)));
+    }
+    stages.forEach((st, L) => { if (st.cum[st.cum.length - 1] !== best[L].d) throw new Error(`Internal check failed at level ${L}.`); });
+
+    // flat step list: a zoom step opens every level after the first, then one step per tile crossed
+    steps = [];
+    stages.forEach((st, L) => {
+      if (L) steps.push({ L, j: -1 });
+      st.trav.forEach((_, j) => steps.push({ L, j }));
+    });
+    N = steps.length;
+    sprites = null; baseKey = ''; trailKey = '';
+    $('#sourceTxt').textContent = `Input: ${label} · ${names.length} room types, ${n}×${n} · ${names.filter((k) => !blk[0][k].ports.length).length} with no way through`;
+  }
+
+  // ---------------- number formatting ----------------
+  const fmt = (x) => BigInt(x).toLocaleString('en-US');
+  const cfmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
+  const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const sup = (k) => String(k).split('').map((d) => SUP[d]).join('');
+  const width = (L) => BigInt(n) ** BigInt(L + 1);
+  const wshort = (L) => { const w = width(L); return w < 100000n ? fmt(w) : cfmt.format(Number(w)); };
+
+  // ---------------- stepping ----------------
+  let steps = [], N = 0, idx = 0, birth = 0, dur = 0, holdUntil = 0, zoomBirth = -1e9, zoomDur = 0;
+  let recSp = [], fastStart = 0, fastKey = '';
+
+  // what the view shows after idx steps: level L, tiles crossed k
+  function view(i = idx) {
+    if (i === 0) return { L: 0, k: 0 };
+    const s = steps[i - 1];
+    return { L: s.L, k: s.j + 1 };
+  }
+
+  function reset() { idx = 0; holdUntil = 0; dur = 0; zoomBirth = -1e9; lastKey = ''; trailKey = ''; }
+
+  function step(now, sp) {
+    if (sp > 0 && now < holdUntil) return;
+    idx++;
+    birth = now;
+    const s = steps[idx - 1];
+    if (s.j === -1) {
+      zoomBirth = now; zoomDur = sp > 0 ? (A.rec ? REC_ZOOM_MS : ZOOM_MS) : ZOOM_MS;
+      dur = 0;
+      if (sp > 0) holdUntil = now + zoomDur + (A.rec ? 150 : 300);
+    } else {
+      dur = sp > 0 ? Math.min(420, 900 / sp) : 420;
+      if (reduceMotion) dur = 0;
+    }
+  }
+
+  function recStart(recDur) {
+    // level 0 opens slowly; every later level gets the same share of what is left after the zooms
+    const zooms = LV * (REC_ZOOM_MS + 150) / 1000;
+    const slow = REC_SLOW_N / REC_SLOW;
+    const t0 = recDur * 0.12;
+    const rest = Math.max(4, recDur - zooms - slow - t0);
+    const share = (L) => (L === 1 ? 2 : 1) / (LV + 1);   // level 1, the first zoom, a little slower
+    recSp = stages.map((st, L) => (L === 0 ? Math.max(REC_SLOW, (st.trav.length - REC_SLOW_N) / t0) : st.trav.length / (rest * share(L))));
+    fastStart = 0; fastKey = '';
+  }
+  function recSpeed(now) {
+    if (now < holdUntil) return 60;
+    const { L, k } = view();
+    if (L === 0 && k < REC_SLOW_N) return REC_SLOW;
+    const fast = recSp[L];
+    if (fastKey !== `${L}`) { fastKey = `${L}`; fastStart = now; }
+    const t = Math.min(1, (now - fastStart) / 700);
+    return L === 0 ? REC_SLOW + (fast - REC_SLOW) * t * t : fast;
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  const base = document.createElement('canvas'), bx = base.getContext('2d');
+  const trail = document.createElement('canvas'), tx = trail.getContext('2d');
+  const prevImg = document.createElement('canvas'), px = prevImg.getContext('2d');
+  let W = 0, H = 0, S = 0, ox = 0, oy = 0, ZW = 0, ZH = 0, fs = 12, glow = null, sprites = null;
+  let baseKey = '', trailKey = '', prevKey = '';
+
+  const WALL = '#2e2e5c', FLOOR = '#0e0e24', PIPE = '#55559a', EMPTY = '#121230', DEAD = '#1d1d40';
+
+  function makeGlow(rgb) {
+    const R = 24, c = document.createElement('canvas');
+    c.width = c.height = R * 2;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(R, R, 0, R, R, R);
+    gr.addColorStop(0, css(rgb, 0.85)); gr.addColorStop(0.4, css(rgb, 0.28)); gr.addColorStop(1, css(rgb, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, R * 2, R * 2);
+    return c;
+  }
+
+  // maze[k]: the mundane room, one pixel per cell; pipes[k]: the recursive layout, 3×3 pixels per piece
+  function makeSprites() {
+    const maze = {}, pipes = {};
+    for (const k of names) {
+      const m = rooms[k].mun, c = document.createElement('canvas');
+      c.width = c.height = n;
+      const g = c.getContext('2d'), img = g.createImageData(n, n);
+      const wall = [0x2e, 0x2e, 0x5c], floor = [0x0e, 0x0e, 0x24];
+      for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
+        const col = m[r][q] === '#' ? wall : floor, o = (r * n + q) * 4;
+        img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+      maze[k] = c;
+      const p = document.createElement('canvas');
+      p.width = p.height = 3 * n;
+      const h = p.getContext('2d');
+      h.fillStyle = EMPTY; h.fillRect(0, 0, 3 * n, 3 * n);
+      for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
+        const sub = rooms[k].rec[r][q], sides = blk[0][sub].ports.map((x) => x.s);
+        if (!sides.length) { h.fillStyle = DEAD; h.fillRect(3 * q, 3 * r, 3, 3); continue; }
+        h.fillStyle = PIPE;
+        h.fillRect(3 * q + 1, 3 * r + 1, 1, 1);
+        for (const s of sides) h.fillRect(3 * q + 1 + SIDES[s][1], 3 * r + 1 + SIDES[s][0], 1, 1);
+      }
+      pipes[k] = p;
+    }
+    return { maze, pipes };
+  }
+
+  function layout() {
+    if (!names.length) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(cw, 720);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = Math.round(cw * dpr);
+    H = cv.height = Math.round(ch * dpr);
+    S = Math.floor(Math.min(W, H) / n) * n;
+    ox = Math.floor((W - S) / 2); oy = Math.floor((H - S) / 2);
+    base.width = base.height = trail.width = trail.height = prevImg.width = prevImg.height = S;
+    ZW = zc.width = Math.round(zc.clientWidth * dpr);
+    ZH = zc.height = Math.round(zc.clientHeight * dpr);
+    if (!glow) glow = makeGlow(GOLD);
+    if (!sprites) sprites = makeSprites();
+    fs = Math.max(10, 11 * dpr);
+    baseKey = ''; trailKey = ''; prevKey = '';
+  }
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layout()).observe(zc);
+
+  // ---------------- geometry ----------------
+  // a port on a tile of `size` pixels at (x, y); the tile is a level-L block, n^(L+1) cells wide
+  function portPt(x, y, size, L, p) {
+    const f = (p.off + 0.5) / Number(width(L));
+    return [[x + f * size, y], [x + size, y + f * size], [x + f * size, y + size], [x, y + f * size]][p.s];
+  }
+
+  // the polyline through tile `t` (a level-L block drawn at x, y with `size` pixels), one level deeper than the tile
+  function tilePath(L, t, x, y, size) {
+    const ports = blk[L][t.t].ports, pa = ports[t.a], pb = ports[t.b];
+    const pts = [portPt(x, y, size, L, pa)];
+    if (L === 0) {
+      const u = size / n;
+      for (const [r, c] of roomPath(t.t, t.a, t.b)) pts.push([x + (c + 0.5) * u, y + (r + 0.5) * u]);
+    } else {
+      const u = size / n;
+      for (const s of route(L, t.t, t.a, t.b)) {
+        const sp = blk[L - 1][s.t].ports, sx = x + s.c * u, sy = y + s.r * u;
+        pts.push(portPt(sx, sy, u, L - 1, sp[s.a]), [sx + u / 2, sy + u / 2], portPt(sx, sy, u, L - 1, sp[s.b]));
+      }
+    }
+    pts.push(portPt(x, y, size, L, pb));
+    return pts;
+  }
+
+  // the polyline of crossing j at level L, in square coordinates (0..S)
+  const pathCache = new Map();
+  function travPath(L, j) {
+    const key = `${L}|${j}|${S}`;
+    if (pathCache.has(key)) return pathCache.get(key);
+    const st = stages[L], t = st.trav[j], u = S / n;
+    let pts;
+    if (L === 0) {
+      const c = [(t.c + 0.5) * u, (t.r + 0.5) * u];
+      if (j === 0) pts = [[0, c[1]], c];
+      else { const p = st.trav[j - 1]; pts = [[(p.c + 0.5) * u, (p.r + 0.5) * u], c]; }
+      if (j === st.trav.length - 1) pts.push([S, c[1]]);
+    } else pts = tilePath(L - 1, t, t.c * u, t.r * u, u);
+    const lens = [0];
+    for (let k = 1; k < pts.length; k++) lens.push(lens[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    const out = { pts, lens, total: lens[lens.length - 1] };
+    if (pathCache.size > 4000) pathCache.clear();
+    pathCache.set(key, out);
+    return out;
+  }
+
+  function strokePath(g, pts, upto, lw, alpha) {
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const [w, a] of [[lw * 3.2, 0.16], [lw, 0.95]]) {
+      g.strokeStyle = css(GOLD, a * alpha); g.lineWidth = w;
+      g.beginPath(); g.moveTo(...pts[0]);
+      for (let k = 1; k < upto.length; k++) g.lineTo(...upto[k]);
+      g.stroke();
+    }
+  }
+
+  // the first `frac` of a polyline
+  function partial(p, frac) {
+    if (frac >= 1) return { pts: p.pts, head: p.pts[p.pts.length - 1] };
+    const target = p.total * frac, out = [p.pts[0]];
+    let k = 1;
+    while (k < p.pts.length && p.lens[k] <= target) out.push(p.pts[k++]);
+    let head = p.pts[Math.min(k, p.pts.length - 1)];
+    if (k < p.pts.length) {
+      const a = p.pts[k - 1], b = p.pts[k], seg = p.lens[k] - p.lens[k - 1], q = seg > 0 ? (target - p.lens[k - 1]) / seg : 0;
+      head = [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q];
+      out.push(head);
+    }
+    return { pts: out, head };
+  }
+
+  const lineW = (L) => Math.max(1.4 * dpr, (L === 0 ? S / n : S / (n * n)) * 0.42);
+
+  // ---------------- base, trail and the previous level ----------------
+  function drawBase(g, L) {
+    g.clearRect(0, 0, S, S);
+    if (L === 0) {
+      g.imageSmoothingEnabled = false;
+      g.drawImage(sprites.maze[START], 0, 0, S, S);
+      return;
+    }
+    const u = S / n, lay = rooms[START].rec;
+    g.imageSmoothingEnabled = L === 1 ? false : true;
+    g.imageSmoothingQuality = 'high';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const k = lay[r][c];
+      g.drawImage(L === 1 ? sprites.maze[k] : sprites.pipes[k], c * u, r * u, u, u);
+      if (!blk[L - 1][k].ports.length) { g.fillStyle = 'rgba(8,8,20,0.55)'; g.fillRect(c * u, r * u, u, u); }
+    }
+    g.fillStyle = 'rgba(120,120,190,0.16)';
+    for (let i = 1; i < n; i++) { g.fillRect(Math.round(i * u), 0, 1, S); g.fillRect(0, Math.round(i * u), S, 1); }
+  }
+
+  function drawTrail(g, L, k, from = 0) {
+    if (from === 0) g.clearRect(0, 0, S, S);
+    const lw = lineW(L);
+    for (let j = from; j < k; j++) { const p = travPath(L, j); strokePath(g, p.pts, p.pts, lw, 1); }
+  }
+
+  function ensureBase(L) {
+    const key = `${L}|${S}`;
+    if (baseKey !== key) { drawBase(bx, L); baseKey = key; }
+  }
+  function ensureTrail(L, k) {
+    const key = `${L}|${S}`;
+    if (trailKey.startsWith(`${key}|`)) {
+      const have = Number(trailKey.split('|')[2]);
+      if (have === k) return;
+      if (have < k) { drawTrail(tx, L, k, have); trailKey = `${key}|${k}`; return; }
+    }
+    drawTrail(tx, L, k); trailKey = `${key}|${k}`;
+  }
+  function ensurePrev(L) {      // the finished picture of level L, for the zoom out of it
+    const key = `${L}|${S}`;
+    if (prevKey === key) return;
+    drawBase(px, L);
+    const lw = lineW(L);
+    for (let j = 0; j < stages[L].trav.length; j++) { const p = travPath(L, j); strokePath(px, p.pts, p.pts, lw, 1); }
+    prevKey = key;
+  }
+
+  // ---------------- drawing ----------------
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  function drawMap(now) {
+    const { L, k } = view();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.beginPath(); ctx.rect(0, 0, S, S); ctx.clip();
+    ensureBase(L);
+
+    const zt = zoomDur > 0 ? clamp01((now - zoomBirth) / zoomDur) : 1;
+    const z = stages[L].zoomTile;
+    if (L > 0 && k === 0 && zt < 1 && z) {
+      // zoom out: the whole of the previous level shrinks into the T tile it is
+      ensurePrev(L - 1);
+      const e = ease(zt), u = S / n, vs = u * Math.pow(n, e);
+      const vx = (z.c * u * (S - vs)) / (S - u), vy = (z.r * u * (S - vs)) / (S - u), sc = S / vs;
+      ctx.drawImage(base, vx, vy, vs, vs, 0, 0, S, S);
+      ctx.globalAlpha = 1 - clamp01((e - 0.45) / 0.5);
+      ctx.drawImage(prevImg, (z.c * u - vx) * sc, (z.r * u - vy) * sc, u * sc, u * sc);
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      corner(L);
+      return;
+    }
+    ctx.drawImage(base, 0, 0);
+    if (L > 0 && z) {   // the T tile the zoom came out of
+      const u = S / n;
+      ctx.strokeStyle = css(ICE, k === 0 ? 0.8 : 0.4); ctx.lineWidth = Math.max(1.5, 1.5 * dpr);
+      ctx.strokeRect(z.c * u + 0.5, z.r * u + 0.5, u - 1, u - 1);
+    }
+
+    // the path: crossings before the newest one from the trail, the newest one drawn growing
+    const p = dur > 0 ? clamp01((now - birth) / dur) : 1, e = 1 - (1 - p) * (1 - p);
+    const done = Math.max(0, k - 1);
+    ensureTrail(L, done);
+    ctx.drawImage(trail, 0, 0);
+    if (k > 0) {
+      const tp = travPath(L, k - 1), part = partial(tp, e), lw = lineW(L);
+      if (L > 0) {   // light up the tile being crossed
+        const t = stages[L].trav[k - 1], u = S / n;
+        ctx.fillStyle = css(GOLD, 0.10 * (1 - 0.6 * e)); ctx.fillRect(t.c * u, t.r * u, u, u);
+        ctx.strokeStyle = css(GOLD, 0.55); ctx.lineWidth = Math.max(1, dpr);
+        ctx.strokeRect(t.c * u + 0.5, t.r * u + 0.5, u - 1, u - 1);
+      }
+      strokePath(ctx, part.pts, part.pts, lw, 1);
+      const isEnd = k === stages[L].trav.length && e >= 1;
+      const sz = Math.max(26 * dpr, (S / n) * (L === 0 ? 2.2 : 0.9));
+      ctx.drawImage(glow, part.head[0] - sz / 2, part.head[1] - sz / 2, sz, sz);
+      ctx.fillStyle = '#fff6cc';
+      ctx.beginPath(); ctx.arc(part.head[0], part.head[1], Math.max(2.5 * dpr, lw * 0.9), 0, Math.PI * 2); ctx.fill();
+      if (isEnd) {
+        ctx.fillStyle = css(GOLD, 0.9);
+        ctx.fillRect(S - Math.max(3, 2 * dpr), 0, Math.max(3, 2 * dpr), S);
+      }
+    }
+    ctx.restore();
+    corner(L);
+  }
+
+  function corner(L) {
+    ctx.font = `400 ${Math.round(fs)}px "Source Code Pro", ui-monospace, monospace`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    const lbl = L === 0 ? `Level 0 · room ${START}, cell by cell` : L === 1 ? `Level 1 · ${n}×${n} rooms` : `Level ${L} · ${n}×${n} blocks of level ${L - 1}`;
+    const lw = ctx.measureText(lbl).width;
+    ctx.fillStyle = 'rgba(10,10,28,0.8)'; ctx.fillRect(ox, oy, lw + fs, fs * 1.5);
+    ctx.fillStyle = css(GOLD, 0.9); ctx.fillText(lbl, ox + fs * 0.5, oy + fs * 0.25);
+  }
+
+  // ---------------- close-up: the tile being crossed, one level deeper ----------------
+  function drawZoom(now) {
+    if (!ZW || !ZH) return;
+    const g = zx, { L, k } = view();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, ZW, ZH);
+    g.fillStyle = '#0c0c1f'; g.fillRect(0, 0, ZW, ZH);
+    const s = Math.floor(Math.min(ZW, ZH) * 0.86), x0 = Math.round((ZW - s) / 2), y0 = Math.round((ZH - s) / 2);
+    const p = dur > 0 ? clamp01((now - birth) / dur) : 1, e = 1 - (1 - p) * (1 - p);
+
+    if (L === 0) {
+      // room T seen from outside: one way in, one way out
+      g.drawImage(sprites.maze[START], 0, 0, n, n, x0, y0, s, s);
+      g.imageSmoothingEnabled = false;
+      g.fillStyle = 'rgba(12,12,31,0.72)'; g.fillRect(x0, y0, s, s);
+      const ports = blk[0][START].ports;
+      g.strokeStyle = css(GOLD, 0.85); g.lineWidth = Math.max(3, s * 0.06); g.lineCap = 'round';
+      g.beginPath();
+      for (const pt of ports) { const q = portPt(x0, y0, s, 0, pt); g.moveTo(q[0], q[1]); g.lineTo(x0 + s / 2, y0 + s / 2); }
+      g.stroke();
+      g.strokeStyle = 'rgba(160,160,220,0.5)'; g.lineWidth = Math.max(1, dpr); g.strokeRect(x0 + 0.5, y0 + 0.5, s - 1, s - 1);
+      return;
+    }
+    if (k === 0) {
+      g.imageSmoothingEnabled = true;
+      g.drawImage(L === 1 ? sprites.maze[START] : sprites.pipes[START], x0, y0, s, s);
+      g.fillStyle = 'rgba(12,12,31,0.55)'; g.fillRect(x0, y0, s, s);
+      return;
+    }
+    const t = stages[L].trav[k - 1], TL = L - 1;
+    g.imageSmoothingEnabled = TL === 0 ? false : true;
+    g.drawImage(TL === 0 ? sprites.maze[t.t] : sprites.pipes[t.t], x0, y0, s, s);
+    const pts = tilePath(TL, t, x0, y0, s), lens = [0];
+    for (let q = 1; q < pts.length; q++) lens.push(lens[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]));
+    const part = partial({ pts, lens, total: lens[lens.length - 1] }, e);
+    strokePath(g, part.pts, part.pts, Math.max(1.5 * dpr, (s / n) * (TL === 0 ? 0.35 : 0.22)), 1);
+    g.strokeStyle = 'rgba(160,160,220,0.5)'; g.lineWidth = Math.max(1, dpr); g.strokeRect(x0 + 0.5, y0 + 0.5, s - 1, s - 1);
+    const sz = Math.max(20 * dpr, s * 0.12);
+    g.drawImage(glow, part.head[0] - sz / 2, part.head[1] - sz / 2, sz, sz);
+  }
+
+  // ---------------- DOM rendering ----------------
+  let lastKey = '';
+  function renderDom() {
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const { L, k } = view(), st = stages[L], fin = idx >= N;
+    const cur = k ? st.cum[k - 1] : 0n;
+    $('#sLevel').innerHTML = `${L}<small> / ${LV}</small>${fin ? ' ★' : ''}`;
+    $('#sBar').style.width = `${(100 * idx) / Math.max(1, N)}%`;
+    $('#sWidth').innerHTML = `${n}${sup(L + 1)}<small> = ${fmt(width(L))}</small>`;
+    $('#sSteps').textContent = fmt(cur);
+
+    let s = '';
+    for (let i = 0; i <= LV; i++) {
+      const cls = i < L || (i === L && k === st.trav.length) ? 'done' : '';
+      const val = i < L || (i === L && k === st.trav.length) ? fmt(best[i].d) : i === L ? fmt(cur) : '?';
+      s += `<div class="ln ${cls}${i === L ? ' cur' : ''}"><span>L${i}</span><span class="w">${wshort(i)}</span><span class="s">${val}</span></div>`;
+    }
+    $('#ladder').innerHTML = s;
+
+    const cap = $('#cap');
+    if (L === 0) {
+      cap.innerHTML = k === 0
+        ? `Level 0 is room <code>${START}</code> itself, ${n} cells wide. Its only doorways are <b>left</b> and <b>right</b>: as a tile it is a straight pipe.`
+        : `Room <code>${START}</code>, cell by cell: <span class="g">${fmt(cur)}</span> step${cur === 1n ? '' : 's'}${k === st.trav.length ? ` from the left doorway to the right one.` : ' so far.'}`;
+    } else if (k === 0) {
+      cap.innerHTML = `Zooming out: every <code>${START}</code> tile in <code>${START}</code>'s layout is a copy of the whole of level ${L - 1} (framed in blue). Level ${L} is ${n}${sup(L + 1)} cells wide.`;
+    } else {
+      const t = st.trav[k - 1], ports = blk[L - 1][t.t].ports;
+      cap.innerHTML = `<b>${L === 1 ? 'Room' : 'Block'} <code>${t.t}</code></b>${L > 1 ? ` (level ${L - 1})` : ''}: in from ${SIDE_NAME[ports[t.a].s]}, out at ${SIDE_NAME[ports[t.b].s]}, `
+        + `<span class="g">${fmt(t.w)}</span> steps inside.`
+        + (k === st.trav.length ? ` <span class="g">Level ${L}: ${fmt(best[L].d)} steps.</span>` : '');
+    }
+  }
+
+  // ---------------- results ----------------
+  function results() {
+    return [{
+      terms: [`room ${START}: ${fmt(best[0].d)}`, `${EXPANSIONS} expansions`, `${n}${sup(LV + 1)} cells wide`],
+      sep: '→', value: answer,
+    }];
+  }
+
+  AoC.start({
+    day: 12,
+    parse,
+    load,
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    step,
+    stepSpeed: -1,
+    skip: () => { idx = N; dur = 0; zoomBirth = -1e9; },
+    frame: (now) => { if (!names.length) return; renderDom(); if (W && S) { drawMap(now); drawZoom(now); } },
+    speed: (v) => { const sp = 2 * Math.pow(60, v / 100); return [sp, `${sp < 10 ? sp.toFixed(1) : Math.round(sp)} tiles / s`]; },
+    recStart,
+    recSpeed,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ Every supply is in the receiving department. Merry Christmas! ★',
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 7 Lava Flows</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@300;400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common/aoc.css">
+<style>
+  /* ---------- header ---------- */
+  .sub { color: var(--muted); max-width: 80ch; margin: .6em 0 0; }
+  .sub code { color: var(--text); }
+  .sub .l { color: var(--lava); }
+  .sub .m { color: var(--mint); }
+
+  /* ---------- panels & controls ---------- */
+  :root { --lava: #ff8a4d; --mint: #3ddc6a; }
+  .speed output { color: var(--text); min-width: 9.5em; }
+
+  /* ---------- the frame (everything that ends up in a recording) ---------- */
+  .stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .65em; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .65em .8em; min-width: 0; }
+  .stat .v { color: var(--bright); font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.p1 .v { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .45); }
+  .stat.p2 .v { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .45); }
+  .bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--lava), var(--gold), var(--ice)); box-shadow: 0 0 6px var(--gold); }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .map-wrap { padding: 10px; }
+  .map-box { position: relative; }
+  #map { display: block; width: 100%; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .side .zoom h2 { color: var(--ice); text-shadow: 0 0 6px rgba(127, 212, 255, .5); }
+  .side .log h2 { color: var(--gold); text-shadow: 0 0 6px rgba(255, 216, 77, .5); }
+  .zoom { display: flex; flex-direction: column; min-height: 0; }
+  .zoom-box { position: relative; aspect-ratio: 2 / 1.25; }
+  #zoom { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .zoom .cap { color: var(--muted); font-size: .8em; margin-top: .45em; min-height: 6em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .cap b { color: var(--text); font-weight: 400; }
+  .cap .g { color: var(--gold); }
+  .cap .i { color: var(--ice); }
+  .cap .l { color: var(--lava); }
+  .cap .m { color: var(--mint); }
+  .log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .2em; font-size: .78em; min-height: 13.5em; align-content: start; }
+  .log li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6em; align-items: baseline; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .log li .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log li .t b { color: var(--text); font-weight: 400; }
+  .log li .tag { white-space: nowrap; }
+  .log li.top .t, .log li.top .t b { color: var(--bright); }
+  .log li .tag.pin { color: var(--ice); }
+  .log li .tag.link { color: #6a6a8e; }
+  .log li .tag.red { color: #4a4a68; }
+  .log li .tag.need { color: var(--lava); }
+  .log li.more { color: #55557a; }
+  .side .note { color: var(--muted); font-size: .75em; margin-top: .5em; }
+  .factors { min-height: 1.6em; font-size: .95em; color: var(--text); }
+  .factors .f { display: inline-block; animation: pop .35s ease-out; white-space: nowrap; }
+  .factors .f small { color: var(--muted); text-shadow: none; font-size: .8em; margin-left: .3ch; }
+
+  /* ---------- recording mode ---------- */
+  body.rec .controls, body.rec footer, body.rec #loader { display: none !important; }
+  body.rec #frame {
+    position: fixed; z-index: 2; font-size: var(--fs, 20px);
+    gap: .55em .8em; padding: 0 1em 1em;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map side" "res res";
+    outline: 1px solid rgba(255, 255, 255, .12); outline-offset: 1px;
+    cursor: none; overflow: hidden;
+  }
+  body.rec.tall #frame {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "g g" "h h" "stats stats" "map map" "side side" "res res";
+  }
+  body.rec.wide #frame {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "g g g" "h h h" "map side stats" "map side res";
+  }
+  body.rec .sub { font-size: .74em; margin-top: .3em; max-width: none; }
+  body.rec.wide .stats { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  body.rec .panel { padding: .5em .75em; }
+  body.rec .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: .4em; }
+  body.rec .map-box { flex: 1; min-height: 0; }
+  body.rec #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.rec .side { grid-area: side; gap: .55em; font-size: .74em; }
+  body.rec.tall .side { flex-direction: row; }
+  body.rec.tall .side > * { flex: 1; min-width: 0; }
+  body.rec .zoom { flex: 1; min-height: 45%; }
+  body.rec .zoom-box { aspect-ratio: auto; flex: 1; min-height: 0; }
+  body.rec.tall .zoom, body.rec.wide .zoom { min-height: 0; }
+  body.rec.tall .zoom-box { min-height: 7em; }
+  body.rec .zoom .cap { min-height: 4.6em; }
+  body.rec .side .note { display: none; }
+  body.rec .log ol { min-height: 0; gap: .1em; }
+  body.rec.wide #results { grid-template-columns: minmax(0, 1fr); align-content: end; }
+  body.rec article.part p { font-size: .72em; margin-bottom: .15em; }
+  body.rec article.part h2 { margin-bottom: .25em; font-size: .85em; }
+  body.rec .factors { font-size: .72em; min-height: 1.4em; }
+  body.rec .answer { font-size: .8em; margin-top: .2em; }
+  body.rec .done { font-size: .85em; }
+  @media (max-width: 760px) {
+    .board { grid-template-columns: minmax(0, 1fr); }
+    .side { display: grid; grid-template-columns: 1fr 1fr; }
+    #results { grid-template-columns: minmax(0, 1fr); }
+    .speed { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .side { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stats .stat:first-child { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .garland i, .factors .f { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="recHint" hidden></div>
+
+<div class="wrap">
+  <section id="loader" class="panel" hidden>
+    <h2><span class="brand">AoC 2026</span> · Day 7: Lava Flows. Where's the input?</h2>
+    <p>This page runs on <b>your own</b> puzzle input: inputs are personal to each Advent of Code player and are not published with these solutions.
+      Get yours from <a href="https://adventofcode.com/2026/day/7/input" target="_blank" rel="noopener">adventofcode.com/2026/day/7/input</a> (log in first),
+      then choose or drop the file, or paste its contents.
+      (Running locally? Serving the project folder, e.g. <code>python -m http.server</code> from the repo root, loads <code>Inputs/Day7.txt</code> automatically.)</p>
+    <div class="drop" id="drop">
+      <span>Drop <code>Day7.txt</code> here</span>
+      <label class="btn">Choose file…<input type="file" id="file" accept=".txt,text/plain"></label>
+    </div>
+    <textarea id="paste" placeholder="…or paste your puzzle input here (the location instructions, e.g. A is at 10606,13707 / B is +17,-161 from A / D is between E and B)"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="usePaste">Use pasted input</button>
+      <button id="cancelLoad" hidden>Cancel</button>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="panel controls">
+      <button id="play" class="primary">▶ Play</button>
+      <button id="step" title="Resolve the next location (Part 1) or add the next equation (Part 2)">Step +1</button>
+      <button id="skip" title="Jump to the end">⏭ Finish</button>
+      <button id="reset">↺ Reset</button>
+      <label class="speed">Speed
+        <input type="range" id="speed" min="0" max="100" value="50" aria-describedby="speedOut">
+        <output id="speedOut"></output>
+      </label>
+      <div class="recctl">
+        <span>🎥 Recording</span>
+        <label>Format
+          <select id="recAspect">
+            <option value="1:1" selected>1:1 square</option>
+            <option value="4:5">4:5 portrait</option>
+            <option value="16:9">16:9 landscape</option>
+          </select>
+        </label>
+        <label>Digging
+          <select id="recDur">
+            <option value="18">18 s</option>
+            <option value="23" selected>23 s</option>
+            <option value="28">28 s</option>
+          </select>
+        </label>
+        <button id="recBtn">Enter recording mode</button>
+      </div>
+      <div class="source"><span id="sourceTxt"></span><button id="change">change input</button></div>
+    </div>
+
+    <div id="frame">
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <header>
+        <h1><span class="brand">AoC 2026</span><span class="day">--- Day 7: Lava Flows ---</span><span class="credit">solved in Python: a to-do stack, then exact elimination</span></h1>
+        <p class="sub">The hat note places each location <span class="g">at</span> fixed coordinates, as an <span class="l">offset</span> from another, or
+          <span class="m">halfway</span> between two. Part 1 follows the chain back from the <span class="g">SHOVEL</span> with a to-do stack.
+          Part 2's <span class="i">X</span> hangs off a location that's never placed, so every line becomes an equation and exact
+          Gauss-Jordan elimination pins locations down until X falls into place.</p>
+      </header>
+
+      <div class="stats">
+        <div class="stat"><div class="k" id="sPhaseK">Locations</div><div class="v" id="sPhase">–</div><div class="bar"><span id="sBar"></span></div></div>
+        <div class="stat p1"><div class="k">SHOVEL at</div><div class="v" id="sP1">?</div></div>
+        <div class="stat p2"><div class="k">X at</div><div class="v" id="sP2">?</div></div>
+      </div>
+
+      <div class="board">
+        <div class="panel map-wrap">
+          <div class="map-box" id="mapBox">
+            <canvas id="map" aria-label="Map of the locations: in Part 1 each location the SHOVEL needs appears with how it was found; in Part 2 locations light up as the equations pin them down, ending with X"></canvas>
+          </div>
+        </div>
+        <div class="side">
+          <div class="panel zoom"><h2 id="chartTitle">🗂 To-do stack depth</h2>
+            <div class="zoom-box" id="zoomBox"><canvas id="zoom" aria-label="Part 1: how many locations are waiting on the to-do stack; Part 2: how many locations are pinned down after each equation"></canvas></div>
+            <div class="cap" id="zoomCap">Press Play to start digging.</div></div>
+          <div class="panel log"><h2 id="logTitle">⛏ Waiting on the stack</h2><ol id="logList"></ol>
+            <div class="note" id="logNote">Top of the stack first: each one waits for the locations it's built from.</div></div>
+        </div>
+      </div>
+
+      <section id="results" hidden aria-live="polite">
+        <article class="panel part part1" id="part1">
+          <h2>--- Part One --- <span class="stars">*</span></h2>
+          <p>Where the SHOVEL is</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <article class="panel part part2" id="part2">
+          <h2>--- Part Two --- <span class="stars">*</span></h2>
+          <p>Where the X is</p>
+          <div class="factors"></div>
+          <div class="answer">Your puzzle answer was <code>?</code>.</div>
+        </article>
+        <div class="done" id="done"></div>
+      </section>
+    </div>
+  </section>
+
+  <footer>Mirrors <code>locate</code> (a to-do stack resolving only what the SHOVEL needs; later lines for the same name replace earlier ones) and <code>solve</code> (every line as a linear equation, added in input order to an exact Gauss-Jordan elimination over fractions; a location is pinned once its row has no other unknowns).</footer>
+</div>
+
+<script src="../common/aoc.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { $, reduceMotion, dpr, state: A } = AoC; // A: phase, playing, rec, showStart, gen (read-only here)
+
+  const GOLD = [255, 216, 77], ICE = [127, 212, 255], LAVA = [255, 138, 77], MINT = [61, 220, 106], RED = [255, 77, 77];
+  const KIND_COL = { at: GOLD, from: LAVA, between: MINT };
+  const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const P1_TARGET = 'SHOVEL', P2_TARGET = 'X';
+  const CAM = reduceMotion ? 0 : 1400;   // camera move into Part 2
+  const POP = reduceMotion ? 0 : 450;    // a new point growing in
+  const FLASH = reduceMotion ? 0 : 700;  // a new pin flashing
+  const SHOW_MS = 2000;
+
+  // ---------------- exact fractions (BigInt) ----------------
+  const babs = (a) => (a < 0n ? -a : a);
+  const bgcd = (a, b) => { a = babs(a); b = babs(b); while (b) [a, b] = [b, a % b]; return a; };
+  const fr = (n, d = 1n) => { if (d < 0n) { n = -n; d = -d; } const g = bgcd(n, d) || 1n; return [n / g, d / g]; };
+  const fsub = (a, b) => fr(a[0] * b[1] - b[0] * a[1], a[1] * b[1]);
+  const fmul = (a, b) => fr(a[0] * b[0], a[1] * b[1]);
+  const fdiv = (a, b) => fr(a[0] * b[1], a[1] * b[0]);
+  const ZERO = [0n, 1n];
+  const fnum = (a) => Number(a[0]) / Number(a[1]);
+  const fstr = (a) => (a[1] === 1n ? `${a[0]}` : `${a[0]}/${a[1]}`);
+
+  // ---------------- state ----------------
+  let lines = [];                 // [{ name, kind, at | off+ref | a+b, text }]
+  let rules = new Map();          // name -> its last line (what Part 1 uses)
+  let order = [], N1 = 0;         // Part 1: resolved locations in order
+  let eqs = [], N2 = 0;           // Part 2: one record per equation
+  let N = 0, idx = 0, birth = null;
+  let p1pos = new Map(), shovel = null;
+  let pinPos = new Map(), xAns = null, pinCount = null, maxDepth = 1, nNames = 0;
+  let V1 = null, V2 = null;
+  // recording pace: each part opens with a few slow steps, then speeds up
+  let recFast1 = 0, recFast2 = 0, fastStart = 0, fastPart = 0;
+  const REC_SLOW = 1.6, REC_SLOW_N = 3;
+
+  // ---------------- input ----------------
+  const RE = /^(\S+) is (?:at ([-+]?\d+),([-+]?\d+)|([-+]?\d+),([-+]?\d+) from (\S+)|between (\S+) and (\S+))$/;
+  function parse(text) {
+    const ls = text.trim().split(/\r?\n/);
+    if (!ls[0]) throw new Error('The instructions are empty.');
+    return ls.map((t) => {
+      const m = RE.exec(t.trim());
+      if (!m) throw new Error(`"${t.slice(0, 50)}" isn't a line like "B is +17,-161 from A".`);
+      if (m[2] !== undefined) return { name: m[1], kind: 'at', at: [+m[2], +m[3]], text: t.trim() };
+      if (m[4] !== undefined) return { name: m[1], kind: 'from', off: [+m[4], +m[5]], ref: m[6], text: t.trim() };
+      return { name: m[1], kind: 'between', a: m[7], b: m[8], text: t.trim() };
+    });
+  }
+  const deps = (r) => (r.kind === 'at' ? [] : r.kind === 'from' ? [r.ref] : [r.a, r.b]);
+
+  // ---------------- Part 1 (mirrors locate) ----------------
+  function locate(rules, target) {
+    const pos = new Map(), stack = [target];
+    order = [];
+    if (!rules.has(target)) throw new Error(`No line says where ${target} is.`);
+    while (stack.length) {
+      const name = stack[stack.length - 1];
+      if (pos.has(name)) { stack.pop(); continue; }
+      const r = rules.get(name);
+      if (!r) throw new Error(`${name} is needed for the ${target} but never placed.`);
+      const missing = deps(r).filter((d) => !pos.has(d));
+      if (missing.length) {
+        if (stack.length > 100000) throw new Error(`The instructions for ${target} go round in a loop.`);
+        stack.push(...missing);
+        continue;
+      }
+      stack.pop();
+      let p;
+      if (r.kind === 'at') p = r.at;
+      else if (r.kind === 'from') { const [x, y] = pos.get(r.ref); p = [x + r.off[0], y + r.off[1]]; }
+      else {
+        const [ax, ay] = pos.get(r.a), [bx, by] = pos.get(r.b);
+        if ((ax + bx) % 2 || (ay + by) % 2) throw new Error(`${name} isn't on a whole coordinate.`);
+        p = [(ax + bx) / 2, (ay + by) / 2];
+      }
+      pos.set(name, p);
+      // what is still waiting, top of the stack first, each name once
+      const seen = new Set(), wait = [];
+      for (let k = stack.length - 1; k >= 0; k--) { const s = stack[k]; if (!pos.has(s) && !seen.has(s)) { seen.add(s); wait.push(s); } }
+      order.push({ name, r, p, wait });
+    }
+    return pos;
+  }
+
+  // ---------------- Part 2 (mirrors solve: equations + Gauss-Jordan) ----------------
+  function equation(r) {
+    const row = new Map();
+    if (r.kind === 'at') { row.set(r.name, 1n); return [row, r.at]; }
+    if (r.kind === 'between') { row.set(r.name, 2n); row.set(r.a, -1n); row.set(r.b, -1n); return [row, [0, 0]]; }
+    row.set(r.name, 1n); row.set(r.ref, -1n); return [row, r.off];
+  }
+  function solve(rs, target) {
+    const pivots = new Map(); // name -> [row Map(name -> frac), rhs [frac, frac]]
+    const pinned = new Map();
+    eqs = [];
+    for (const r of rs) {
+      const [r0, h0] = equation(r);
+      let row = new Map([...r0].map(([k, c]) => [k, fr(c)]));
+      let rhs = h0.map((v) => fr(BigInt(v)));
+      for (const n of [...row.keys()].filter((k) => pivots.has(k))) {
+        const f = row.get(n);
+        row.delete(n);
+        const [prow, prhs] = pivots.get(n);
+        for (const [m, c] of prow) if (m !== n) row.set(m, fsub(row.get(m) ?? ZERO, fmul(f, c)));
+        rhs = rhs.map((v, k) => fsub(v, fmul(f, prhs[k])));
+      }
+      row = new Map([...row].filter(([, c]) => c[0] !== 0n));
+      if (!row.size) {
+        if (rhs.some((v) => v[0] !== 0n)) throw new Error(`"${r.text}" contradicts the lines before it.`);
+        eqs.push({ r, kind: 'red', pins: [], size: 0 });
+        continue;
+      }
+      const p = row.keys().next().value, f = row.get(p);
+      row = new Map([...row].map(([k, c]) => [k, fdiv(c, f)]));
+      rhs = rhs.map((v) => fdiv(v, f));
+      const touched = [p];
+      for (const [q, [qrow, qrhs]] of pivots) {
+        if (!qrow.has(p)) continue;
+        const g = qrow.get(p);
+        qrow.delete(p);
+        for (const [m, c] of row) if (m !== p) qrow.set(m, fsub(qrow.get(m) ?? ZERO, fmul(g, c)));
+        pivots.set(q, [new Map([...qrow].filter(([, c]) => c[0] !== 0n)), qrhs.map((v, k) => fsub(v, fmul(g, rhs[k])))]);
+        touched.push(q);
+      }
+      pivots.set(p, [row, rhs]);
+      const pins = [];
+      for (const q of touched) {
+        const [qrow, qrhs] = pivots.get(q);
+        if (qrow.size === 1 && !pinned.has(q)) { pinned.set(q, qrhs); pins.push(q); }
+      }
+      eqs.push({ r, kind: 'piv', pins, size: row.size });
+    }
+    const t = pivots.get(target);
+    if (!t || t[0].size !== 1 || t[1].some((v) => v[1] !== 1n)) throw new Error(`The equations don't pin ${target} to whole coordinates.`);
+    return { pivots, pinned, ans: t[1] };
+  }
+
+  function bbox(pts, padFrac) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const pad = Math.max(x1 - x0, y1 - y0, 50) * padFrac;
+    return { x0: x0 - pad, x1: x1 + pad, y0: y0 - pad, y1: y1 + pad };
+  }
+
+  function setData(rs, label) {
+    lines = rs;
+    rules = new Map();
+    for (const r of rs) rules.set(r.name, r); // a later line for the same name replaces an earlier one, like the Python dict
+    p1pos = locate(rules, P1_TARGET);
+    shovel = p1pos.get(P1_TARGET);
+    const { pinned, ans } = solve(rs, P2_TARGET);
+    pinPos = new Map([...pinned].map(([k, v]) => [k, [fnum(v[0]), fnum(v[1])]]));
+    xAns = ans.map(fstr);
+    N1 = order.length; N2 = eqs.length; N = N1 + N2;
+    birth = new Float64Array(N);
+    pinCount = new Int32Array(N2 + 1);
+    eqs.forEach((e, k) => { pinCount[k + 1] = pinCount[k] + e.pins.length; });
+    maxDepth = Math.max(1, ...order.map((o) => o.wait.length));
+    const names = new Set();
+    for (const r of rs) { names.add(r.name); deps(r).forEach((d) => names.add(d)); }
+    nNames = names.size;
+    V1 = bbox(order.map((o) => o.p), 0.06);
+    V2 = bbox([...pinPos.values(), ...order.map((o) => o.p)], 0.04);
+    $('#sourceTxt').textContent = `Input: ${label} · ${rs.length} lines · ${nNames} names · ${rs.length - rules.size} repeat definitions`;
+  }
+
+  // ---------------- canvas layout & sprites ----------------
+  const cv = $('#map'), ctx = cv.getContext('2d');
+  const zc = $('#zoom'), zx = zc.getContext('2d');
+  let W = 0, H = 0, ZW = 0, ZH = 0, labelFs = 12, SPR = 8;
+  let spr = {};
+
+  function makeSprite(rgb, core) {
+    const c = document.createElement('canvas');
+    c.width = c.height = SPR * 2;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(SPR, SPR, 0, SPR, SPR, SPR);
+    gr.addColorStop(0, css(rgb, 1));
+    gr.addColorStop(core, css(rgb, 1));
+    gr.addColorStop(core + 0.08, css(rgb, 0.35));
+    gr.addColorStop(1, css(rgb, 0));
+    g.fillStyle = gr;
+    g.fillRect(0, 0, SPR * 2, SPR * 2);
+    return c;
+  }
+
+  function layout() {
+    if (!N) return;
+    AoC.buildGarland();
+    const box = $('#mapBox');
+    const cw = box.clientWidth;
+    const ch = A.rec ? box.clientHeight : Math.min(Math.round(cw * 0.95), 760);
+    if (cw <= 0 || ch <= 0) return;
+    if (!A.rec) cv.style.height = `${ch}px`;
+    else cv.style.removeProperty('height');
+    W = cv.width = Math.round(cw * dpr);
+    H = cv.height = Math.round(ch * dpr);
+    labelFs = Math.max(10, parseFloat(getComputedStyle($('.side')).fontSize) * 1.05) * dpr;
+    SPR = Math.max(6, Math.round(Math.min(W, H) * 0.02));
+    spr = {
+      at: makeSprite(GOLD, 0.3), from: makeSprite(LAVA, 0.3), between: makeSprite(MINT, 0.3),
+      ice: makeSprite(ICE, 0.3), dim: makeSprite([110, 110, 150], 0.25), white: makeSprite([255, 255, 255], 0.35),
+    };
+    layoutZoom();
+  }
+  function layoutZoom() {
+    const zb = $('#zoomBox');
+    const w = zb.clientWidth, h = zb.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    ZW = zc.width = Math.round(w * dpr);
+    ZH = zc.height = Math.round(h * dpr);
+  }
+  new ResizeObserver(() => layout()).observe($('#mapBox'));
+  new ResizeObserver(() => layoutZoom()).observe($('#zoomBox'));
+
+  // ---------------- stepping ----------------
+  // Steps 0..N1-1 resolve Part 1's locations; steps N1..N-1 add Part 2's equations.
+  const p2Step = () => idx - N1 - 1; // index of the last equation added, -1 before Part 2
+  function reset() { idx = 0; lastKey = ''; }
+
+  function recStart(recDur) {
+    const slow = REC_SLOW_N / REC_SLOW, ramp = 0.75;
+    recFast1 = Math.max(REC_SLOW, (N1 - REC_SLOW_N) / Math.max(1.5, recDur * 0.38 - slow - ramp));
+    recFast2 = Math.max(REC_SLOW, (N2 - REC_SLOW_N) / Math.max(2, recDur * 0.62 - slow - ramp - CAM / 1000));
+    fastStart = 0; fastPart = 0;
+  }
+  function recSpeedAt(now) {
+    const part = idx < N1 ? 1 : 2, k = part === 1 ? idx : idx - N1;
+    if (k < REC_SLOW_N) return REC_SLOW;
+    if (fastPart !== part) { fastPart = part; fastStart = now; }
+    const t = Math.min(1, (now - fastStart) / 1500);
+    const fast = part === 1 ? recFast1 : recFast2;
+    return REC_SLOW + (fast - REC_SLOW) * t * t;
+  }
+
+  // ---------------- DOM rendering ----------------
+  const xy = (p) => `${p[0]},${p[1]}`;
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  function how(r, pos) {
+    const at = (n) => (pos.has(n) ? ` (${xy(pos.get(n))})` : '');
+    if (r.kind === 'at') return `<span class="g">at</span> ${xy(r.at)}`;
+    if (r.kind === 'from') return `<span class="l">${r.off[0] >= 0 ? '+' : ''}${r.off[0]},${r.off[1] >= 0 ? '+' : ''}${r.off[1]}</span> from <b>${esc(r.ref)}</b>${at(r.ref)}`;
+    return `<span class="m">halfway</span> between <b>${esc(r.a)}</b>${at(r.a)} and <b>${esc(r.b)}</b>${at(r.b)}`;
+  }
+
+  let lastKey = '';
+  function renderDom() {
+    const k = Math.min(idx, N1), j = p2Step();
+    const key = `${idx}|${A.phase}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const fin = idx >= N && A.phase !== 'stream';
+
+    $('#sBar').style.width = `${(100 * idx) / N}%`;
+    $('#sP1').textContent = k >= N1 ? xy(shovel) : '?';
+    $('#sP2').textContent = j >= N2 - 1 ? xAns.join(',') : '?';
+    if (fin) { $('#sPhaseK').textContent = 'Locations pinned'; $('#sPhase').innerHTML = `${pinCount[N2]}<small> of ${nNames}</small> ★`; }
+    else if (idx === 0) { $('#sPhaseK').textContent = 'Locations'; $('#sPhase').innerHTML = `${nNames}<small> names</small>`; }
+    else if (j < 0) { $('#sPhaseK').textContent = 'Part 1 · resolved'; $('#sPhase').innerHTML = `${k}<small> / ${N1}</small>`; }
+    else { $('#sPhaseK').textContent = 'Part 2 · equation'; $('#sPhase').innerHTML = `${j + 1}<small> / ${N2} · ${pinCount[j + 1]} pinned</small>`; }
+
+    const cap = $('#zoomCap'), list = $('#logList');
+    if (j < 0) {
+      $('#chartTitle').textContent = '🗂 To-do stack depth';
+      $('#logTitle').textContent = '⛏ Waiting on the stack';
+      $('#logNote').textContent = 'Top of the stack first: each one waits for the locations it\'s built from.';
+      if (idx === 0) {
+        cap.innerHTML = `Press Play. Only the <span class="g">SHOVEL</span>'s own chain is followed; the other ${lines.length} lines can wait.`;
+        list.innerHTML = `<li class="top"><span class="t"><b>${P1_TARGET}</b></span><span class="tag need">?</span></li>`;
+      } else {
+        const o = order[k - 1];
+        cap.innerHTML = `<b>${esc(o.name)}</b> = ${xy(o.p)}: ${how(o.r, p1pos)}.`
+          + (o.wait.length ? `<br>${o.wait.length} still waiting.` : `<br><span class="g">The SHOVEL is found.</span>`);
+        const rows = o.wait.slice(0, 9).map((n, i) => {
+          const r = rules.get(n);
+          const need = r ? deps(r).filter((d) => !p1positionKnown(d, k)).length : 0;
+          return `<li class="${i ? '' : 'top'}"><span class="t"><b>${esc(n)}</b></span><span class="tag need">${need ? `needs ${need}` : 'ready'}</span></li>`;
+        });
+        if (o.wait.length > 9) rows.push(`<li class="more"><span class="t">… ${o.wait.length - 9} more</span><span></span></li>`);
+        if (!o.wait.length) rows.push(`<li class="top"><span class="t"><b>stack empty</b></span><span class="tag pin">★</span></li>`);
+        list.innerHTML = rows.join('');
+      }
+      return;
+    }
+    $('#chartTitle').textContent = '📌 Locations pinned down';
+    $('#logTitle').textContent = '🧮 Equations, newest first';
+    $('#logNote').textContent = 'Each line is reduced against the earlier ones. "links" = unknowns it still ties together.';
+    const e = eqs[j];
+    const pinText = e.pins.length ? `pins <span class="i">${e.pins.slice(0, 4).map(esc).join(', ')}${e.pins.length > 4 ? ` +${e.pins.length - 4}` : ''}</span>` : '';
+    if (j >= N2 - 1) {
+      cap.innerHTML = `The last equation pins <span class="g">X</span> at <span class="g">${xAns.join(',')}</span>.`
+        + `<br>${pinCount[N2]} of ${nNames} locations pinned; the other ${nNames - pinCount[N2]} stay unknown.`;
+    } else if (j < 3 || e.kind === 'red') {
+      cap.innerHTML = `${j === 0 ? `<span class="i">X</span> hangs off a location no line places, so every line becomes an equation. ` : ''}`
+        + `<b>${esc(e.r.text)}</b>: ${e.kind === 'red' ? 'nothing new' : pinText || `links ${e.size} unknowns`}.`;
+    } else {
+      cap.innerHTML = `<b>${esc(e.r.text)}</b>${pinText ? `: ${pinText}` : ''}.<br>${pinCount[j + 1]} pinned so far.`;
+    }
+    const rows = [];
+    for (let i = j; i >= Math.max(0, j - 8); i--) {
+      const q = eqs[i];
+      const tag = q.kind === 'red' ? '<span class="tag red">redundant</span>'
+        : q.pins.length ? `<span class="tag pin">+${q.pins.length} pinned</span>` : `<span class="tag link">links ${q.size}</span>`;
+      rows.push(`<li class="${i === j ? 'top' : ''}"><span class="t">${esc(q.r.text)}</span>${tag}</li>`);
+    }
+    list.innerHTML = rows.join('');
+  }
+  // Part 1: is d resolved after k steps?
+  let p1Index = null;
+  function p1positionKnown(d, k) {
+    if (!p1Index) p1Index = new Map(order.map((o, i) => [o.name, i]));
+    const i = p1Index.get(d);
+    return i !== undefined && i < k;
+  }
+
+  // ---------------- drawing ----------------
+  function font(pxs, weight = 400) { return `${weight} ${Math.round(pxs)}px "Source Code Pro", ui-monospace, monospace`; }
+  function label(g, text, x, y, color = '#8a8aa6', align = 'left') {
+    g.font = font(labelFs);
+    g.textAlign = align; g.textBaseline = 'alphabetic';
+    g.fillStyle = color;
+    g.fillText(text, x, y);
+  }
+  function pill(g, text, cx, cy, col) {
+    g.font = font(labelFs * 0.95, 700);
+    const tw = g.measureText(text).width, ph = labelFs * 1.4, pw = tw + labelFs * 0.8;
+    const x = Math.min(W - pw - 2, Math.max(2, cx - pw / 2)), y = Math.max(2, Math.min(H - ph - 2, cy - ph / 2));
+    g.fillStyle = 'rgba(10,10,28,0.9)';
+    g.fillRect(x, y, pw, ph);
+    g.strokeStyle = col; g.lineWidth = Math.max(1, dpr);
+    g.strokeRect(x, y, pw, ph);
+    g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, x + pw / 2, y + ph / 2 + labelFs * 0.05);
+  }
+  function ring(g, x, y, r, col, glow = true) {
+    g.save();
+    g.strokeStyle = col; g.lineWidth = Math.max(1.5 * dpr, r * 0.18);
+    if (glow) { g.shadowColor = col; g.shadowBlur = 8 * dpr; }
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+    g.restore();
+  }
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const since = (k, now) => now - birth[k]; // Finish sets the births far in the past
+
+  // The camera: Part 1's cluster, then a move out to everything Part 2 pins.
+  let view = null;
+  function camera(now) {
+    const t = idx <= N1 ? 0 : CAM ? ease(clamp01(since(N1, now) / CAM)) : 1;
+    const v = {};
+    for (const k of ['x0', 'x1', 'y0', 'y1']) v[k] = V1[k] + (V2[k] - V1[k]) * t;
+    const pad = Math.min(W, H) * 0.03, top = labelFs * 2.6, ax = labelFs * 3.2;
+    const bw = v.x1 - v.x0, bh = v.y1 - v.y0;
+    const u = Math.min((W - 2 * pad - ax) / bw, (H - top - 2 * pad - labelFs) / bh);
+    view = { ...v, u, t, ox: ax + pad + (W - 2 * pad - ax - bw * u) / 2 - v.x0 * u, oy: top + pad + (H - top - 2 * pad - labelFs - bh * u) / 2 - v.y0 * u };
+  }
+  const SX = (x) => view.ox + x * view.u, SY = (y) => view.oy + y * view.u;
+
+  function drawGrid(g) {
+    const { x0, x1, y0, y1, u } = view;
+    const span = Math.max(x1 - x0, y1 - y0);
+    const step = [100, 200, 250, 500, 1000, 2000].find((s) => span / s <= 9 && s * u >= labelFs * 4) || 5000;
+    g.save();
+    g.lineWidth = Math.max(1, dpr * 0.8);
+    g.strokeStyle = 'rgba(90,90,150,0.16)';
+    const vx0 = (-view.ox) / u, vx1 = (W - view.ox) / u, vy0 = (-view.oy) / u, vy1 = (H - view.oy) / u;
+    g.font = font(labelFs * 0.85);
+    g.fillStyle = '#5a5a80';
+    for (let x = Math.ceil(vx0 / step) * step; x <= vx1; x += step) {
+      g.beginPath(); g.moveTo(SX(x), labelFs * 2.6); g.lineTo(SX(x), H); g.stroke();
+      g.textAlign = 'center'; g.textBaseline = 'bottom';
+      if (SX(x) > labelFs * 4 && SX(x) < W - labelFs * 2.5) g.fillText(`${x}`, SX(x), H - 2);
+    }
+    for (let y = Math.ceil(vy0 / step) * step; y <= vy1; y += step) {
+      if (SY(y) < labelFs * 2.6) continue;
+      g.beginPath(); g.moveTo(0, SY(y)); g.lineTo(W, SY(y)); g.stroke();
+      g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillText(`${y}`, 3, SY(y));
+    }
+    g.restore();
+  }
+
+  function arrow(g, x0, y0, x1, y1, col, w) {
+    const a = Math.atan2(y1 - y0, x1 - x0), h = Math.max(4 * dpr, w * 4);
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = w;
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1 - Math.cos(a) * h * 0.7, y1 - Math.sin(a) * h * 0.7); g.stroke();
+    g.beginPath(); g.moveTo(x1, y1);
+    g.lineTo(x1 - Math.cos(a - 0.4) * h, y1 - Math.sin(a - 0.4) * h);
+    g.lineTo(x1 - Math.cos(a + 0.4) * h, y1 - Math.sin(a + 0.4) * h);
+    g.closePath(); g.fill();
+  }
+  function bigX(g, x, y, s, col, a) {
+    g.save();
+    g.globalAlpha = a;
+    g.strokeStyle = col; g.lineCap = 'round'; g.lineWidth = s * 0.22;
+    g.shadowColor = col; g.shadowBlur = 14 * dpr;
+    g.beginPath(); g.moveTo(x - s, y - s); g.lineTo(x + s, y + s); g.moveTo(x + s, y - s); g.lineTo(x - s, y + s); g.stroke();
+    g.restore();
+  }
+
+  function drawMap(now) {
+    ctx.clearRect(0, 0, W, H);
+    camera(now);
+    drawGrid(ctx);
+    const k = Math.min(idx, N1), j = p2Step(), ended = A.phase !== 'stream';
+    const r = Math.max(2.2 * dpr, Math.min(W, H) * 0.0065);
+    const S = (2 * r) / 0.3;
+    const lw = Math.max(1, dpr * 0.9);
+    const p2 = view.t; // 0 in Part 1, 1 once the camera has moved out
+
+    // Part 1: how each location was found (faint for old ones, bright for the latest few)
+    ctx.save();
+    ctx.globalAlpha = 1 - 0.75 * p2;
+    for (let i = 0; i < k; i++) {
+      const o = order[i], fresh = j < 0 && i >= k - 4 && !ended;
+      const a = fresh ? 0.95 : 0.28;
+      const [x, y] = o.p;
+      if (o.r.kind === 'from') {
+        const [rx, ry] = p1pos.get(o.r.ref);
+        arrow(ctx, SX(rx), SY(ry), SX(x), SY(y), css(LAVA, a), lw * (fresh ? 1.6 : 1));
+      } else if (o.r.kind === 'between') {
+        const [ax, ay] = p1pos.get(o.r.a), [bx, by] = p1pos.get(o.r.b);
+        ctx.strokeStyle = css(MINT, a * 0.8); ctx.lineWidth = lw * (fresh ? 1.6 : 1);
+        ctx.setLineDash(fresh ? [] : [3 * dpr, 3 * dpr]);
+        ctx.beginPath(); ctx.moveTo(SX(ax), SY(ay)); ctx.lineTo(SX(bx), SY(by)); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    for (let i = 0; i < k; i++) {
+      const o = order[i];
+      const grow = POP ? ease(clamp01(since(i, now) / POP)) : 1;
+      const sp = p2 > 0 && !pinnedBy(o.name, j) ? spr.dim : spr[o.r.kind];
+      const sz = S * (0.4 + 0.6 * grow) * (o.name === P1_TARGET ? 1.6 : 1);
+      ctx.drawImage(sp, SX(o.p[0]) - sz / 2, SY(o.p[1]) - sz / 2, sz, sz);
+    }
+    ctx.restore();
+
+    if (j < 0) {
+      label(ctx, idx === 0 ? `${lines.length} lines of instructions; following the SHOVEL's chain`
+        : `${k} of ${N1} locations the SHOVEL needs`, labelFs * 0.5, labelFs * 1.6);
+      if (k > 0) {
+        const o = order[k - 1], [x, y] = o.p;
+        const done = k >= N1;
+        ring(ctx, SX(x), SY(y), r * (done ? 4 : 2.6), css(done ? GOLD : KIND_COL[o.r.kind]));
+        pill(ctx, done ? `★ SHOVEL ${xy(o.p)}` : o.name, SX(x), SY(y) - labelFs * 1.8, css(done ? GOLD : KIND_COL[o.r.kind]));
+      }
+      return;
+    }
+
+    // Part 2: every pinned location in ice, the latest pins flashing
+    const upto = pinCount[j + 1];
+    const S2 = S * 0.6;
+    ctx.save();
+    ctx.globalAlpha = p2;
+    for (let e = 0; e <= j; e++) {
+      for (const n of eqs[e].pins) {
+        const [x, y] = pinPos.get(n);
+        ctx.drawImage(spr.ice, SX(x) - S2 / 2, SY(y) - S2 / 2, S2, S2);
+      }
+    }
+    if (FLASH && !ended) {
+      for (let e = Math.max(0, j - 30); e <= j; e++) {
+        const a = 1 - clamp01(since(N1 + e, now) / FLASH);
+        if (a <= 0) continue;
+        ctx.globalAlpha = a * p2;
+        for (const n of eqs[e].pins) {
+          const [x, y] = pinPos.get(n), s2 = S2 * (1 + 1.5 * (1 - a));
+          ctx.drawImage(spr.white, SX(x) - s2 / 2, SY(y) - s2 / 2, s2, s2);
+        }
+      }
+    }
+    ctx.restore();
+
+    label(ctx, j >= N2 - 1 ? `${N2} equations · ${upto} pinned · X found ★`
+      : `equation ${j + 1}/${N2} · ${upto} locations pinned`, labelFs * 0.5, labelFs * 1.6, j >= N2 - 1 ? css(GOLD) : '#8a8aa6');
+
+    // the SHOVEL stays marked; X appears once it is pinned
+    const [sx, sy] = shovel;
+    ctx.save(); ctx.globalAlpha = 0.5 + 0.5 * p2;
+    ring(ctx, SX(sx), SY(sy), r * 3, css(GOLD, 0.8), false);
+    pill(ctx, '⛏ SHOVEL', SX(sx) + labelFs * 5.5, SY(sy), css(GOLD, 0.9));
+    ctx.restore();
+    if (j >= N2 - 1) {
+      const a = clamp01(since(N - 1, now) / 600);
+      const [x, y] = pinPos.get(P2_TARGET);
+      const xr = lines.find((l) => l.name === P2_TARGET && l.kind === 'from' && pinPos.has(l.ref));
+      if (xr) {
+        const [rx, ry] = pinPos.get(xr.ref);
+        ctx.save(); ctx.globalAlpha = a;
+        arrow(ctx, SX(rx), SY(ry), SX(x), SY(y), css(ICE), lw * 1.6);
+        pill(ctx, xr.ref, SX(rx) - labelFs * 2.5, SY(ry) + labelFs * 1.4, css(ICE));
+        ctx.restore();
+      }
+      bigX(ctx, SX(x), SY(y), Math.min(W, H) * (0.045 + 0.04 * (1 - ease(a))), css(GOLD), a);
+      ctx.save(); ctx.globalAlpha = a;
+      pill(ctx, `★ X ${xAns.join(',')}`, SX(x), SY(y) - Math.min(W, H) * 0.065 - labelFs, css(GOLD));
+      ctx.restore();
+    }
+  }
+  // has a Part 1 location been pinned by Part 2's equations 0..j?
+  let pinStep = null;
+  function pinnedBy(n, j) {
+    if (!pinStep) { pinStep = new Map(); eqs.forEach((e, i) => e.pins.forEach((q) => pinStep.set(q, i))); }
+    const i = pinStep.get(n);
+    return i !== undefined && i <= j;
+  }
+
+  // ---------------- the side chart ----------------
+  function drawChart() {
+    if (!ZW || !ZH) return;
+    zx.clearRect(0, 0, ZW, ZH);
+    const j = p2Step(), k = Math.min(idx, N1);
+    const fs = Math.max(9, parseFloat(getComputedStyle(zc).fontSize) * 0.8) * dpr;
+    const L = fs * 2.6, R = fs * 0.6, T = fs * 0.8, B = fs * 1.6;
+    const pw = ZW - L - R, ph = ZH - T - B;
+    zx.fillStyle = '#15152b'; zx.fillRect(L, T, pw, ph);
+    zx.strokeStyle = '#2c2c58'; zx.lineWidth = Math.max(1, dpr); zx.strokeRect(L, T, pw, ph);
+    zx.font = font(fs);
+    zx.fillStyle = '#6a6a8e';
+    const P1 = j < 0;
+    const n = P1 ? N1 : N2, ymax = P1 ? maxDepth : nNames, cur = P1 ? k : j + 1;
+    const val = (i) => (P1 ? (i === 0 ? 1 : order[i - 1].wait.length) : pinCount[i]);
+    zx.textAlign = 'right'; zx.textBaseline = 'middle';
+    zx.fillText(`${ymax}`, L - fs * 0.3, T + fs * 0.5);
+    zx.fillText('0', L - fs * 0.3, T + ph - fs * 0.2);
+    zx.textAlign = 'left'; zx.textBaseline = 'top';
+    zx.fillText(P1 ? 'step 1' : 'eq 1', L, T + ph + fs * 0.3);
+    zx.textAlign = 'right';
+    zx.fillText(`${n}`, L + pw, T + ph + fs * 0.3);
+    if (!P1) {
+      // the number of locations that can ever be pinned
+      const yy = T + ph - (ph * pinCount[N2]) / ymax;
+      zx.setLineDash([3 * dpr, 3 * dpr]); zx.strokeStyle = 'rgba(255,216,77,0.35)';
+      zx.beginPath(); zx.moveTo(L, yy); zx.lineTo(L + pw, yy); zx.stroke(); zx.setLineDash([]);
+      zx.fillStyle = 'rgba(255,216,77,0.6)'; zx.textAlign = 'left'; zx.textBaseline = 'bottom';
+      zx.fillText(`${pinCount[N2]} can be`, L + fs * 0.3, yy - fs * 0.1);
+    }
+    if (cur <= 0) return;
+    const col = P1 ? LAVA : ICE;
+    const X = (i) => L + (pw * i) / n, Y = (v) => T + ph - (ph * v) / ymax;
+    zx.beginPath(); zx.moveTo(X(0), Y(0));
+    for (let i = 0; i <= cur; i++) { zx.lineTo(X(i), Y(val(i))); if (P1 && i < cur) zx.lineTo(X(i + 1), Y(val(i))); }
+    zx.lineTo(X(cur), Y(0)); zx.closePath();
+    zx.fillStyle = css(col, 0.2); zx.fill();
+    zx.beginPath();
+    for (let i = 0; i <= cur; i++) { zx.lineTo(X(i), Y(val(i))); if (P1 && i < cur) zx.lineTo(X(i + 1), Y(val(i))); }
+    zx.strokeStyle = css(col); zx.lineWidth = Math.max(1.5, 1.5 * dpr); zx.stroke();
+    zx.fillStyle = css(col); zx.beginPath(); zx.arc(X(cur), Y(val(cur)), Math.max(2.5 * dpr, fs * 0.25), 0, Math.PI * 2); zx.fill();
+    zx.textAlign = cur > n * 0.7 ? 'right' : 'left'; zx.textBaseline = 'bottom';
+    zx.font = font(fs, 700);
+    zx.fillText(`${val(cur)}`, X(cur) + (cur > n * 0.7 ? -fs * 0.4 : fs * 0.4), Math.max(T + fs * 1.2, Y(val(cur)) - fs * 0.2));
+  }
+
+  function draw(now) {
+    if (!N || !W) return;
+    drawMap(now);
+    drawChart();
+  }
+
+  // ---------------- results ----------------
+  function terms(r, pos) {
+    const at = (n) => `${esc(n)}<small>${xy(pos.get(n))}</small>`;
+    if (r.kind === 'at') return { terms: [`at<small>${xy(r.at)}</small>`], sep: '' };
+    if (r.kind === 'from') return { terms: [at(r.ref), `${r.off[0] >= 0 ? '+' : ''}${r.off[0]},${r.off[1] >= 0 ? '+' : ''}${r.off[1]}`], sep: '+' };
+    return { terms: [at(r.a), at(r.b)], sep: '↔', tail: '<span class="x">⇒</span><span class="f">halfway</span>' };
+  }
+  function results() {
+    const sr = order[N1 - 1].r;
+    const xr = lines.find((l) => l.name === P2_TARGET && deps(l).every((d) => pinPos.has(d)));
+    const ip = new Map([...pinPos].map(([n, [x, y]]) => [n, [Math.round(x), Math.round(y)]]));
+    const p2 = xr ? terms(xr, ip) : { terms: [`${N2} equations`, `${pinCount[N2]} pinned`], sep: '·' };
+    return [
+      { ...terms(sr, p1pos), value: xy(shovel) },
+      { ...p2, value: xAns.join(',') },
+    ];
+  }
+
+  AoC.start({
+    day: 7,
+    parse,
+    load: (rs, label) => { p1Index = null; pinStep = null; setData(rs, label); },
+    layout,
+    reset,
+    started: () => idx > 0,
+    finished: () => idx >= N,
+    step: (now) => { birth[idx] = now; idx++; },
+    tail: () => Math.max(FLASH, 600),
+    skip: () => { while (idx < N) { birth[idx] = -1e9; idx++; } },
+    frame: (now) => { if (N) renderDom(); draw(now); },
+    speed: (v) => { const s = Math.max(1, Math.round(Math.pow(240, v / 100))); return [s, `${s} step${s === 1 ? '' : 's'} / s`]; },
+    recStart,
+    recSpeed: recSpeedAt,
+    showMs: SHOW_MS,
+    onResults: () => { lastKey = ''; },
+    results,
+    doneText: '★ ★  Both parts solved. X marks the spot. Merry Christmas!  ★ ★',
+  });
+})();
+</script>
+</body>
+</html>
